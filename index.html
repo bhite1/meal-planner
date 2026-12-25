@@ -11,16 +11,16 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
-  <link rel="stylesheet" href="./styles.css">
-  <script defer src="./app.js"></script>
+  <link rel="stylesheet" href="./styles.css?v=2.0.0">
+  <script defer src="./app.js?v=2.0.0"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><img src="./icons/icon-192.png" alt="" width="42" height="42"><div><div class="brand-title">Meal planner</div><div id="plan-title" class="muted small">Four-week meal rotation</div></div></div>
-    <button class="icon-button" id="settings-btn" aria-label="Settings" title="Settings"><span aria-hidden="true">⚙</span></button>
+    <div class="header-actions"><span id="sync-status" class="sync-status" role="status" aria-live="polite" hidden></span><button class="icon-button" id="settings-btn" hidden aria-label="Settings" title="Settings"><span aria-hidden="true">⚙</span></button></div>
   </header>
   <main id="content" tabindex="-1"><p class="loading">Loading your meal plan…</p></main>
-  <nav id="nav" class="bottom-nav" aria-label="Main navigation"></nav>
+  <nav id="nav" class="bottom-nav" hidden aria-label="Main navigation"></nav>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="recipe-dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
   <noscript><p>JavaScript is required to use the planner.</p></noscript>

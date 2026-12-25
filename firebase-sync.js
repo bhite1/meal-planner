@@ -1,0 +1,269 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {
+  getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut,
+  setPersistence, browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  doc, collection, onSnapshot, setDoc, runTransaction, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+// Only verified Google accounts allowed by Firestore security rules may read
+// or edit the household. No email allowlist is included in public code.
+const HOUSEHOLD = "meal-planner";
+const TRUST_KEY = "meal-planner.v2.last-authorized-uid";
+const PLAN_LIMIT = 700000; // bytes, below Firestore's 1 MiB document limit
+const keyOK = (x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(x) &&
+  !["__proto__","prototype","constructor"].includes(x);
+
+function readTrust() { try { return localStorage.getItem(TRUST_KEY); } catch { return null; } }
+function writeTrust(uid) { try { if (uid) localStorage.setItem(TRUST_KEY, uid); else localStorage.removeItem(TRUST_KEY); } catch {} }
+function keyMap(input) {
+  const result = {};
+  if (input && typeof input === "object" && !Array.isArray(input)) {
+    for (const [k,v] of Object.entries(input).slice(0,500)) {
+      if (keyOK(k) && typeof v === "boolean") result[k] = v;
+    }
+  }
+  return result;
+}
+function profileFrom(input) {
+  return {
+    dailyTarget: Number.isInteger(input?.dailyTarget) && input.dailyTarget >= 1900 && input.dailyTarget <= 2100 ? input.dailyTarget : 2000,
+    hideChecked: input?.hideChecked === true
+  };
+}
+function metaFrom(snap) {
+  const d = snap.data();
+  if (d.schemaVersion !== 2 || !/^[a-f0-9-]{36}$/.test(d.rotationId) ||
+      typeof d.startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.startDate) ||
+      typeof d.planJson !== "string" || new TextEncoder().encode(d.planJson).length > PLAN_LIMIT ||
+      !Number.isInteger(d.weekCount) || d.weekCount < 1 || d.weekCount > 5)
+    throw new Error("The shared plan has an unsupported format. Restore it from a valid backup in Firestore.");
+  return d;
+}
+function authMessage(error) {
+  switch (error?.code) {
+    case "auth/popup-blocked": return "Google sign-in was blocked. Open the site directly in Safari, allow the pop-up temporarily, then try again.";
+    case "auth/popup-closed-by-user": return "Google sign-in was cancelled. Try again when ready.";
+    case "auth/unauthorized-domain": return "Add bhite1.github.io to Firebase Authentication → Settings → Authorized domains, then try again.";
+    case "auth/operation-not-allowed": return "Enable the Google sign-in provider in Firebase Authentication.";
+    case "auth/network-request-failed": return "Could not reach Google. Reconnect and try again.";
+    case "auth/cancelled-popup-request": return "A Google sign-in window is already open.";
+    case "permission-denied": return "Access denied. Sign in with one of the two authorized Google accounts and check that the private Firestore rules have been published.";
+    case "unavailable": return "Firebase is temporarily unreachable. Reconnect and try again.";
+    default: return error?.message || "Something went wrong. Please try again.";
+  }
+}
+
+export async function makeCloud({ onChange, onError }) {
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  // Explicitly opt in to persistence on trusted personal devices.
+  const db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+  });
+  // Persistence is local to the Safari/browser or installed web-app storage context.
+  // Firebase Auth can fall back to its default persistence if browser storage is restricted.
+  await setPersistence(auth, browserLocalPersistence).catch(() => {});
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({prompt: "select_account"});
+  const homeRef = doc(db,"households",HOUSEHOLD);
+  const weeksRef = rotation => collection(db,"households",HOUSEHOLD,"rotations",rotation,"weeks");
+  const weekRef = (rotation,week) => doc(db,"households",HOUSEHOLD,"rotations",rotation,"weeks",String(week));
+  const memberRef = uid => doc(db,"households",HOUSEHOLD,"members",uid);
+  let user = null, epoch = 0, verified = false, meta = null, weekRows = {}, prefs = profileFrom(null);
+  let homeUnsub, weeksUnsub, prefsUnsub, activeRotation = "", phase = "loading", message = "";
+  let homeServer = false, weeksServer = false, prefsServer = false, weeksLoaded = false;
+  let homePending = false, weeksPending = false, prefsPending = false, inflight = 0;
+  let mutationIssue = "", setupBusy = false;
+  const still = n => n === epoch;
+  function pending(){return homePending || weeksPending || prefsPending || inflight>0;}
+  function emit(){
+    let status = "Connecting";
+    if (mutationIssue) status = "Sync issue";
+    else if (pending()) status = navigator.onLine ? "Syncing changes…" : "Offline · changes queued";
+    else if (!navigator.onLine) status = "Offline · cached";
+    else if (homeServer && weeksServer && prefsServer) status = "Synced";
+    else if (phase === "ready") status = "Connecting · cached";
+    onChange({phase,message,user:user?{uid:user.uid,email:user.email,displayName:user.displayName}:null,
+      meta:phase==="ready"?meta:null,weeks:phase==="ready"?weekRows:{},prefs,status,pending:pending(),
+      setupBusy,online:navigator.onLine,mutationIssue,prefsLoaded:prefsServer||verified});
+  }
+  function stop(){
+    homeUnsub?.(); weeksUnsub?.(); prefsUnsub?.();
+    homeUnsub=weeksUnsub=prefsUnsub=undefined;
+  }
+  function stopWeeks(){
+    weeksUnsub?.(); weeksUnsub=undefined; activeRotation=""; weekRows={};
+    weeksLoaded=weeksServer=weeksPending=false;
+  }
+  function denied(error) {
+    stop(); epoch++; inflight=0; homePending=weeksPending=prefsPending=setupBusy=false;
+    verified=false; writeTrust(null); meta=null; weekRows={}; prefs=profileFrom(null);
+    phase=error?.code==="permission-denied"?"denied":"error"; message=authMessage(error); emit();
+  }
+  function listenerError(error,n) {
+    if(!still(n))return;
+    denied(error);
+  }
+  function updatePhase(){
+    if(verified && meta && weeksLoaded) {phase="ready";message="";}
+    emit();
+  }
+  function listenWeeks(n,rotation,count) {
+    stopWeeks(); activeRotation=rotation;
+    weeksUnsub=onSnapshot(weeksRef(rotation),{includeMetadataChanges:true},snap=>{
+      if(!still(n)||activeRotation!==rotation)return;
+      const next={};
+      for(const ds of snap.docs){
+        if(!/^[0-4]$/.test(ds.id)||Number(ds.id)>=count)continue;
+        const data=ds.data();
+        next[ds.id]={checks:keyMap(data.checks),cooked:keyMap(data.cooked)};
+      }
+      // Init/replace seeds all week documents atomically. Do not mistake an
+      // empty unprimed offline cache for authoritative empty checklists.
+      if (!snap.metadata.fromCache || (verified && Object.keys(next).length===count)) {
+        weekRows=next; weeksLoaded=true;
+      }
+      weeksServer=!snap.metadata.fromCache;
+      weeksPending=snap.metadata.hasPendingWrites;
+      updatePhase();
+    },error=>listenerError(error,n));
+  }
+  function listenPrefs(n,uid) {
+    prefsUnsub=onSnapshot(memberRef(uid),{includeMetadataChanges:true},snap=>{
+      if(!still(n)||!verified)return;
+      if(snap.exists())prefs=profileFrom(snap.data());
+      else if(!snap.metadata.fromCache)prefs=profileFrom(null);
+      prefsServer=!snap.metadata.fromCache;
+      prefsPending=snap.metadata.hasPendingWrites;
+      emit();
+    },error=>listenerError(error,n));
+  }
+  function begin(nextUser){
+    stop(); epoch++; const n=epoch;
+    user=nextUser; verified=false; meta=null; weekRows={}; prefs=profileFrom(null); activeRotation="";
+    homeServer=weeksServer=prefsServer=weeksLoaded=false;
+    homePending=weeksPending=prefsPending=false;
+    inflight=0; setupBusy=false; mutationIssue=""; message="";
+    if(!user){phase="signedOut";emit();return;}
+    if(!user.emailVerified || !user.providerData.some(x=>x.providerId==="google.com")){
+      phase="denied";message="Use a verified Google account to continue.";emit();return;
+    }
+    // A UID that was authorized by the server on this device may use the
+    // offline cache. New/different accounts never see cached household data.
+    verified=readTrust()===user.uid;
+    phase="checking";emit();
+    if(verified) listenPrefs(n,user.uid);
+    homeUnsub=onSnapshot(homeRef,{includeMetadataChanges:true},snap=>{
+      if(!still(n))return;
+      homeServer=!snap.metadata.fromCache;
+      homePending=snap.metadata.hasPendingWrites;
+      if(!snap.metadata.fromCache){
+        if(!verified){verified=true;writeTrust(user.uid);listenPrefs(n,user.uid);}
+        else writeTrust(user.uid);
+      }
+      if(!verified){emit();return;}
+      if(!snap.exists()){
+        if(!snap.metadata.fromCache){
+          meta=null;stopWeeks();phase="setup";message="No shared plan exists yet. Initialize it from one device.";
+        }
+        emit();return;
+      }
+      let next;
+      try {next=metaFrom(snap);} catch(error){denied(error);return;}
+      const changed=activeRotation!==next.rotationId;
+      meta=next;
+      if(changed){
+        phase="checking";message="Loading the shared rotation…";
+        listenWeeks(n,next.rotationId,next.weekCount);
+      }
+      updatePhase();
+    },error=>listenerError(error,n));
+  }
+  onAuthStateChanged(auth,begin,error=>denied(error));
+  window.addEventListener("online",emit);
+  window.addEventListener("offline",emit);
+  
+  function assertReady(){
+    if(phase!=="ready"||!user||!verified||!meta)throw new Error("The shared plan is not ready.");
+  }
+  function ensureSetup(){
+    if(!user||!verified||phase!=="setup")throw new Error("Wait until Firebase confirms that setup is needed.");
+  }
+  function queueWrite(ref,data) {
+    const n=epoch; inflight++; mutationIssue="";
+    // setDoc with merge=true merges individual nested map entries; even
+    // different grocery checks in the same week cannot overwrite each other.
+    const promise=setDoc(ref,data,{merge:true});
+    emit();
+    promise.then(()=>{
+      if(!still(n))return;
+      inflight=Math.max(0,inflight-1);emit();
+    }).catch(error=>{
+      if(!still(n))return;
+      inflight=Math.max(0,inflight-1);
+      mutationIssue=authMessage(error);
+      onError("Change wasn't saved: "+mutationIssue);
+      if(error.code==="permission-denied")denied(error);else emit();
+    });
+    return promise;
+  }
+  function updateWeek(w,field,patch){
+    assertReady();
+    if(!Number.isInteger(w)||w<0||w>=meta.weekCount||!["checks","cooked"].includes(field))throw new Error("Invalid checklist.");
+    const clean=keyMap(patch);
+    if(!Object.keys(clean).length)return Promise.resolve();
+    return queueWrite(weekRef(meta.rotationId,w),{[field]:clean});
+  }
+  // Online-only atomic compare-and-swap protects initialization and shared
+  // plan replacements from concurrent changes. New rotations have new IDs.
+  async function writeRotation(plan,startDate,seed,expected){
+    if(expected===null)ensureSetup();else assertReady();
+    if(!navigator.onLine)throw new Error("Reconnect before initializing or replacing the shared plan.");
+    if(setupBusy)throw new Error("A plan update is already in progress.");
+    const planJson=JSON.stringify(plan);
+    if(new TextEncoder().encode(planJson).length>PLAN_LIMIT)throw new Error("Plan is too large for shared storage (700 KB limit).");
+    const weekCount=Math.ceil(plan.days.length/7),rotationId=crypto.randomUUID();
+    const uid=user.uid,n=epoch;
+    setupBusy=true;emit();
+    try{
+      await runTransaction(db,async transaction=>{
+        const current=await transaction.get(homeRef);
+        if(expected===null && current.exists())throw new Error("The other user has already initialized the household. Their plan will load automatically.");
+        if(expected!==null && (!current.exists()||current.data().rotationId!==expected))throw new Error("The household plan changed on another device. Review it before trying again.");
+        transaction.set(homeRef,{schemaVersion:2,rotationId,startDate,weekCount,planJson,updatedAt:serverTimestamp(),updatedBy:uid});
+        for(let w=0;w<weekCount;w++){
+          const source=seed?.[w]||{};
+          transaction.set(weekRef(rotationId,w),{checks:keyMap(source.checks),cooked:keyMap(source.cooked)});
+        }
+      });
+      return rotationId;
+    }finally{
+      if(still(n)){setupBusy=false;emit();}
+    }
+  }
+  return {
+    signIn: () => signInWithPopup(auth,provider).catch(error=>{onError(authMessage(error));}),
+    signOut: async () => {
+      if(pending()||setupBusy)throw new Error("Wait for pending changes to synchronize before signing out.");
+      writeTrust(null); await signOut(auth);
+    },
+    retry: () => begin(auth.currentUser),
+    initialize: (plan,date,seed) => writeRotation(plan,date,seed,null),
+    replace: (plan,date,seed) => writeRotation(plan,date,seed,meta?.rotationId),
+    setCheck: (w,id,value) => updateWeek(w,"checks",{[id]:value}),
+    setCooked: (w,id,value) => updateWeek(w,"cooked",{[id]:value}),
+    resetWeek: (w,ids) => updateWeek(w,"checks",Object.fromEntries(ids.map(id=>[id,false]))),
+    setPreference: patch => {
+      assertReady();
+      const out={};
+      if(Object.hasOwn(patch,"dailyTarget"))out.dailyTarget=profileFrom(patch).dailyTarget;
+      if(Object.hasOwn(patch,"hideChecked"))out.hideChecked=patch.hideChecked===true;
+      if(!Object.keys(out).length)return Promise.resolve();
+      return queueWrite(memberRef(user.uid),out);
+    },
+  };
+}

@@ -15,4 +15,4 @@ For a new rotation use 3–4 cooking sessions per week, keeping food storage tim
 
 The app applies grocery quantities according to cook dates for batch recipes and actual planned days for breakfast and snack items. Ingredient quantities are shown before rounding to purchasable package sizes.
 
-A complete backup uses `{"backupVersion":1,"plan":{...},"state":{...}}`. Export it from the app rather than editing state manually. On import, verify the intended data before replacing the current local plan.
+A version 2 shared backup uses `{"backupVersion":2,"plan":{...},"state":{"startDate":"YYYY-MM-DD","checks":{...},"cooked":{...}}}`. Version 1 backups are also accepted. Export from the app rather than editing state manually. Import replaces the shared plan and progress for both users and requires an online connection; it does not replace either user's private preferences. Plan JSON must be at most 700 KB (UTF-8).

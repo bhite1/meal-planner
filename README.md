@@ -1,55 +1,107 @@
-# Meal Planner
+# Meal Planner · Version 2
 
-A dependency-free web app for two people. It runs from GitHub Pages and can be installed on an iPhone or iPad home screen. It contains the entire original four-week menu, recalculated ingredient-based calorie estimates, four weekly grocery lists and 16 batch recipes.
+The existing four-week meal planner, upgraded with Firebase Authentication (Google sign-in), Cloud Firestore shared storage, and persistent offline caching.
 
-## Deploy from an iPad / GitHub Codespaces
+**Live URL:** https://bhite1.github.io/meal-planner/
 
-1. Download the ZIP to the iPad's Files app. Tap the ZIP to extract it.
-2. Open your repository's Codespace in Safari. In the VS Code Explorer, make sure the repository root is selected. Open its context menu and choose **Upload…**. Choose the ZIP itself from Files (or upload all the extracted files, including the icons folder).
-3. If you uploaded the ZIP, run these commands in the Codespaces terminal, from the repository root:
+## Before deploying
 
-   ```bash
-   unzip -o meal-planner.zip
-   rm meal-planner.zip
-   git add .
-   git commit -m "Add meal planner"
-   git push origin main
-   ```
+1. In the Firebase Console, select project `meal-planner-c98a1`.
+2. Under **Authentication → Sign-in method**, enable Google and select a project support email. No Email/Password sign-in is needed.
+3. Under **Authentication → Settings → Authorized domains**, verify `bhite1.github.io` is listed (hostname only, no scheme or path).
+4. Verify **Firestore Database** exists in Standard edition, with database ID `(default)`.
+5. Open **Firestore Database → Rules**. Replace the current rules with the separately supplied private rules file and select **Publish**. These rules are restricted to the two specific verified Google accounts. Do not include the private rules file in the public repository. If this project is used for anything other than this planner, review its existing rules before replacing them.
 
-   The archive has files at its root, so do not create an extra nested directory. If you uploaded extracted files, omit the first two terminal commands. If your branch is named differently, replace `main` with its name.
+The public web configuration is already filled in. The public API key is not an administrative password; Firestore authorization depends on the server-side rules. Never put any service-account JSON, private API secrets, user emails or passwords in this repository.
 
-4. In GitHub (outside Codespaces), go to the repository **Settings → Pages**. Choose **Deploy from a branch**, select **main** and **/ (root)**, then Save. Wait for the Pages deployment to succeed. The Pages settings will show the live URL (typically `https://USERNAME.github.io/meal-planner/`).
-5. Open the published URL in Safari. Tap **Share → Add to Home Screen** (enable **Open as Web App** if offered) → Add. Open the app online at least once to cache the files. You may now stop the Codespace.
+## Upgrade GitHub Pages from an iPad
 
-To preview in Codespaces before committing, run `python3 -m http.server 8000` and open the forwarded port. Use the published HTTPS URL for the final home screen installation.
+Download the version 2 ZIP to Files. Upload the ZIP (not the private rules file) into your existing Codespaces repository root. First make sure any modifications you want to keep are committed or backed up. Run:
 
-## Use
+```bash
+git status
+unzip -o meal-planner-v2.zip
+rm meal-planner-v2.zip
+git add .
+git commit -m "Version 2: shared Firebase storage"
+git push origin main
+```
 
-- **Today:** daily meals, per-person calories, and cook/leftover reminders.
-- **Plan:** switch weeks and tap a day to see the meals.
-- **Shop:** weekly groceries, checkboxes, hide checked, copy list, reset. Amounts include the two people's breakfasts and snacks. Round up to package sizes as needed and check your pantry.
-- **Cook:** scheduled batch recipes, step-by-step directions, scalable ingredient amounts. Scaling does not alter the weekly plan or grocery quantities.
-- **Recipes:** search by recipe name or ingredient.
-- **Settings:** start date (defaults to the upcoming Sunday, or today if Sunday), import a new plan, export JSON and complete backups.
+The ZIP overwrites matching v1 application files. It does not change the existing browser's local-storage data. The archive has its files at the root; no npm install or build is needed.
 
-All checkmarks and imported plans are stored in the current browser/device. There is no shared database or login. To keep two phones synchronized, you can manually transfer backup JSON files (import replaces data; it does not merge). Save periodic backups to Files to protect against browser storage clearing. The GitHub Pages site and bundled meal plan are public; never put sensitive information or credentials in the repository.
+GitHub Pages is already configured. Wait for the deployment in **Actions** (or **Settings → Pages**) to finish, then open the live URL in Safari. Reload online if you still see the old version; the v2 worker will replace the v1 worker and its static asset cache. Do not clear website data before migrating your v1 plan and shopping checkmarks.
 
-## Monthly updates
+## Initialize and migrate
 
-Export the meal plan from Settings, then provide the exported JSON to ChatGPT with the next month's requirements and ask for an updated JSON conforming to the existing schema. Import the new plan in Settings. No GitHub redeployment is needed for local imports. To set the default for everyone, replace `meal-plan.json` in the repository and increment the cache version in `sw.js`, then commit and push.
+Use the device/browser or installed home-screen app where you previously used v1:
 
-See [PLAN-FORMAT.md](PLAN-FORMAT.md) for schema details. A complete backup also includes settings and shopping progress, and can be imported in the same way.
+1. Open the updated app online; acknowledge the trusted-device checkbox and select **Continue with Google**.
+2. Sign in with one of the two authorized Google accounts.
+3. If there is no household yet, choose **Use my previous plan and checkmarks** if offered. You can export the older local data as a backup first. Or choose **Start with the original plan** for a clean rotation.
+4. Wait until the household is loaded and the header says **Synced**.
+5. On the other device, open the same URL and sign in with the other authorized Google account. The household is already initialized; its plan and progress load automatically.
 
-## Nutrition and timing
+Initialization uses a transaction to prevent two first-time users from overwriting each other's plan. It transfers the active v1 plan, start date and current rotation's checkmarks. Earlier local rotations and other local data remain in the untouched v1 storage and can be exported under Settings. If another user initializes first, export any old v1 backup you need before deliberately importing it (which replaces the shared plan for both).
 
-The numbers are estimates from typical ingredient calorie values. Every day in the bundled plan is between 1,900 and 2,100 estimated calories per person. Brand differences, cooking losses, and actual portion sizes can affect totals. The main meal cooking times assume thawed proteins, small evenly cut pieces, concurrent cooking and enough pan/oven capacity. Always verify food is properly cooked. See the app's cooking guide for links to USDA food safety guidance. Confirm packaged foods are dairy-free and free of unwanted ingredients.
+A fresh sign-in and first data load require internet access. The installed PWA and normal Safari may use different browser storage contexts; complete sign-in and migration in the context that actually contains your old data.
 
-## Files
+## Everyday use
 
-- `index.html`, `styles.css`, `app.js`: application
-- `meal-plan.json`: complete initial meal plan
-- `manifest.json`, `sw.js`, `icons/`: PWA installation and offline support
-- `.nojekyll`: serves static files directly on GitHub Pages
-- `PLAN-FORMAT.md`: instructions for future plan generation
+- **Today:** selected day's meals, per-person estimates, your personal target and cooking status.
+- **Plan:** switch weeks and days.
+- **Shop:** check off groceries in real time. Reset only after confirmation; it resets that week's shared checkmarks.
+- **Cook:** recipes and batch completion checkboxes shared with the household.
+- **Recipes:** searchable library; temporary ingredient scaling does not change the grocery plan.
+- **Settings:** current account, shared start date, personal target, import/export, and sign out.
 
-No npm install, build step, API key, account beyond GitHub, or server-side code is needed.
+The household target remains 1,900–2,100 estimated calories per person per day. Your personal target can be adjusted between 1,900 and 2,100 and is private to your signed-in account. Hiding checked groceries is also an individual preference.
+
+## Sync and offline operation
+
+- Grocery checks and cooking checks are stored in separate fields so simultaneous updates to different items are merged rather than overwriting the whole week.
+- If both users change the very same item, the last write accepted by Firestore wins.
+- Plan replacements, date changes, and starting a new household require internet. They are transactions; a concurrent replacement is rejected so you can review the latest plan. Changing the date or importing a plan opens a fresh rotation and prevents late offline writes to the old rotation from affecting the new one.
+- The app uses Firestore's multi-tab persistent IndexedDB cache. Firebase queues checkmarks and personal preferences offline, then sends them when reconnected. The service worker caches public shell and pinned SDK files, but never caches auth tokens or Firestore network responses.
+- Use the app online at least once per device while signed in. Verify **Synced** before testing offline. Cached data can be lost if the browser evicts website storage. Do not clear it while edits are still queued. Sign-out is blocked while changes are pending.
+- Firestore stores the last synchronized data in the cloud, but old rotations are not exposed as a restore UI. Export regular JSON backups before replacing plans. Sign-out hides shared data in the app; the offline Firestore database remains on your trusted device unless website data is cleared.
+
+### Test on two devices
+
+1. Both sign in and wait for **Synced**.
+2. Check a grocery on one device. Confirm it appears on the other.
+3. Check two different items simultaneously. Both should remain checked.
+4. Turn off network access on one device, check an item, and reconnect. Confirm **Synced** and the change on the other device.
+5. Mark a batch cooked, and adjust only your own target. The other user should see shared cooking status but not the personal target change.
+6. If you test with an unrelated Google account, it may be able to authenticate with Google but must receive **Access restricted** and no household data.
+
+## Troubleshooting
+
+- **Unauthorized domain:** add exactly `bhite1.github.io` to the authorized domains.
+- **Access restricted:** confirm both specified Google accounts are exact matches in the private rules, the rules were published to the correct project, and the database is `(default)`. Sign out and select the correct account.
+- **Popup blocked / login window loops:** open the live URL directly in Safari (not a Codespaces preview or in-app browser). Allow popups for sign-in if needed. The app uses popup authentication rather than an unsupported third-party-storage-dependent redirect on GitHub Pages. If sign-in does not work in the installed home-screen app, use the Safari website temporarily. Some iOS versions isolate installed app sessions; a Safari login might not transfer to the installed app.
+- **Connecting while offline:** sign in and load the household online first. If the cache was cleared or has not downloaded, the cloud cannot be read offline.
+- **Still seeing v1:** wait for GitHub Actions, reopen the published URL online, and reload. Do not remove the PWA or clear its data before exporting/migrating v1 data.
+- **Sync issue:** reconnect and wait; if it persists, check Firebase Rules and project quotas. Export a backup before destructive troubleshooting.
+
+## Future meal plans
+
+Export the meal plan JSON in Settings and ask ChatGPT to generate an updated plan using the same format. Import it online. Both users receive it automatically without any GitHub redeployment. Plain meal plan JSON and v1/v2 backups are accepted. Imported shared plans are limited to 700 KB UTF-8, below the Firestore document size limit.
+
+The public bundle contains only the original default plan. Shared plans, checkmarks and personal preferences are stored in Firestore behind the private security rules.
+
+## Implementation notes
+
+- `firebase-config.js`: public Firebase configuration, populated for your project.
+- `firebase-sync.js`: auth, snapshots, per-item merge writes, offline cache, initialization and replacement transactions.
+- `app.js`: original planner views, migration, backup and shared state.
+- `sw.js`: PWA shell and public Firebase SDK offline caching.
+- `PLAN-FORMAT.md`: future meal plan JSON schema.
+
+The application pins Firebase CDN modules to the version from your provided Firebase web setup snippet. On future releases, update the cache version in `sw.js` and the version parameters in `index.html` and `app.js` together.
+
+For guidance:
+- https://firebase.google.com/docs/auth/web/google-signin
+- https://firebase.google.com/docs/auth/web/redirect-best-practices
+- https://firebase.google.com/docs/firestore/manage-data/enable-offline
+- https://firebase.google.com/docs/firestore/security/rules-conditions
+- https://firebase.google.com/docs/firestore/manage-data/transactions
