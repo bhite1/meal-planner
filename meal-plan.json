@@ -1,0 +1,2045 @@
+{
+  "schemaVersion": 1,
+  "title": "Four-week meal rotation",
+  "household": 2,
+  "calorieGoal": {
+    "min": 1900,
+    "max": 2100
+  },
+  "preferences": [
+    "Dairy-free (coconut alternatives preferred)",
+    "No mushrooms",
+    "No black olives"
+  ],
+  "items": {
+    "chicken": {
+      "name": "Chicken breast",
+      "unit": "lb",
+      "kcalPerUnit": 550,
+      "category": "Meat & seafood"
+    },
+    "turkey": {
+      "name": "Ground turkey (93% lean)",
+      "unit": "lb",
+      "kcalPerUnit": 680,
+      "category": "Meat & seafood"
+    },
+    "beef": {
+      "name": "Lean ground beef",
+      "unit": "lb",
+      "kcalPerUnit": 700,
+      "category": "Meat & seafood"
+    },
+    "steak": {
+      "name": "Thin-sliced lean beef",
+      "unit": "lb",
+      "kcalPerUnit": 720,
+      "category": "Meat & seafood"
+    },
+    "salmon": {
+      "name": "Salmon fillets",
+      "unit": "lb",
+      "kcalPerUnit": 900,
+      "category": "Meat & seafood"
+    },
+    "shrimp": {
+      "name": "Peeled shrimp",
+      "unit": "lb",
+      "kcalPerUnit": 390,
+      "category": "Meat & seafood"
+    },
+    "sausage": {
+      "name": "Dairy-free Italian sausage",
+      "unit": "lb",
+      "kcalPerUnit": 1150,
+      "category": "Meat & seafood"
+    },
+    "pepper": {
+      "name": "Bell peppers",
+      "unit": "each",
+      "kcalPerUnit": 35,
+      "category": "Produce"
+    },
+    "onion": {
+      "name": "Onions",
+      "unit": "each",
+      "kcalPerUnit": 45,
+      "category": "Produce"
+    },
+    "spinach": {
+      "name": "Baby spinach",
+      "unit": "oz",
+      "kcalPerUnit": 7,
+      "category": "Produce"
+    },
+    "tomato": {
+      "name": "Cherry tomatoes",
+      "unit": "pint",
+      "kcalPerUnit": 80,
+      "category": "Produce"
+    },
+    "broccoli": {
+      "name": "Broccoli florets",
+      "unit": "lb",
+      "kcalPerUnit": 155,
+      "category": "Produce"
+    },
+    "avocado": {
+      "name": "Avocados",
+      "unit": "each",
+      "kcalPerUnit": 240,
+      "category": "Produce"
+    },
+    "garlic": {
+      "name": "Garlic",
+      "unit": "clove",
+      "kcalPerUnit": 4,
+      "category": "Produce"
+    },
+    "ginger": {
+      "name": "Fresh ginger",
+      "unit": "tbsp",
+      "kcalPerUnit": 5,
+      "category": "Produce"
+    },
+    "carrot": {
+      "name": "Carrots",
+      "unit": "lb",
+      "kcalPerUnit": 185,
+      "category": "Produce"
+    },
+    "zucchini": {
+      "name": "Zucchini",
+      "unit": "each",
+      "kcalPerUnit": 35,
+      "category": "Produce"
+    },
+    "cabbage": {
+      "name": "Small cabbage",
+      "unit": "head",
+      "kcalPerUnit": 180,
+      "category": "Produce"
+    },
+    "lime": {
+      "name": "Limes",
+      "unit": "each",
+      "kcalPerUnit": 20,
+      "category": "Produce"
+    },
+    "lemon": {
+      "name": "Lemons",
+      "unit": "each",
+      "kcalPerUnit": 20,
+      "category": "Produce"
+    },
+    "romaine": {
+      "name": "Romaine lettuce",
+      "unit": "head",
+      "kcalPerUnit": 100,
+      "category": "Produce"
+    },
+    "sweetpotato": {
+      "name": "Sweet potatoes",
+      "unit": "lb",
+      "kcalPerUnit": 390,
+      "category": "Produce"
+    },
+    "greenbean": {
+      "name": "Green beans",
+      "unit": "lb",
+      "kcalPerUnit": 140,
+      "category": "Produce"
+    },
+    "cucumber": {
+      "name": "Cucumbers",
+      "unit": "each",
+      "kcalPerUnit": 30,
+      "category": "Produce"
+    },
+    "apple": {
+      "name": "Apples",
+      "unit": "each",
+      "kcalPerUnit": 95,
+      "category": "Produce"
+    },
+    "banana": {
+      "name": "Bananas",
+      "unit": "each",
+      "kcalPerUnit": 105,
+      "category": "Produce"
+    },
+    "orange": {
+      "name": "Oranges",
+      "unit": "each",
+      "kcalPerUnit": 70,
+      "category": "Produce"
+    },
+    "berries": {
+      "name": "Berries (fresh or frozen)",
+      "unit": "cup",
+      "kcalPerUnit": 80,
+      "category": "Produce"
+    },
+    "rice": {
+      "name": "Rice (dry)",
+      "unit": "cup",
+      "kcalPerUnit": 675,
+      "category": "Grains & bread"
+    },
+    "pasta": {
+      "name": "Pasta (dry)",
+      "unit": "oz",
+      "kcalPerUnit": 100,
+      "category": "Grains & bread"
+    },
+    "bread": {
+      "name": "Dairy-free whole-grain bread",
+      "unit": "slice",
+      "kcalPerUnit": 90,
+      "category": "Grains & bread"
+    },
+    "roll": {
+      "name": "Dairy-free rolls",
+      "unit": "each",
+      "kcalPerUnit": 160,
+      "category": "Grains & bread"
+    },
+    "bun": {
+      "name": "Dairy-free burger buns",
+      "unit": "each",
+      "kcalPerUnit": 150,
+      "category": "Grains & bread"
+    },
+    "tortilla": {
+      "name": "Corn tortillas",
+      "unit": "each",
+      "kcalPerUnit": 60,
+      "category": "Grains & bread"
+    },
+    "pita": {
+      "name": "Dairy-free pita",
+      "unit": "each",
+      "kcalPerUnit": 165,
+      "category": "Grains & bread"
+    },
+    "granola": {
+      "name": "Dairy-free granola",
+      "unit": "cup",
+      "kcalPerUnit": 440,
+      "category": "Grains & bread"
+    },
+    "cereal": {
+      "name": "Whole-grain cereal",
+      "unit": "cup",
+      "kcalPerUnit": 160,
+      "category": "Grains & bread"
+    },
+    "oats": {
+      "name": "Rolled oats (dry)",
+      "unit": "cup",
+      "kcalPerUnit": 300,
+      "category": "Grains & bread"
+    },
+    "coconut": {
+      "name": "Full-fat coconut milk (13.5 oz)",
+      "unit": "can",
+      "kcalPerUnit": 700,
+      "category": "Canned & jarred"
+    },
+    "blackbeans": {
+      "name": "Black beans (15 oz, drained)",
+      "unit": "can",
+      "kcalPerUnit": 330,
+      "category": "Canned & jarred"
+    },
+    "kidneybeans": {
+      "name": "Kidney beans (15 oz, drained)",
+      "unit": "can",
+      "kcalPerUnit": 330,
+      "category": "Canned & jarred"
+    },
+    "corn": {
+      "name": "Corn (15 oz, drained)",
+      "unit": "can",
+      "kcalPerUnit": 300,
+      "category": "Canned & jarred"
+    },
+    "tomatoes": {
+      "name": "Diced tomatoes (14.5 oz)",
+      "unit": "can",
+      "kcalPerUnit": 90,
+      "category": "Canned & jarred"
+    },
+    "crushed": {
+      "name": "Crushed tomatoes (14.5 oz)",
+      "unit": "can",
+      "kcalPerUnit": 110,
+      "category": "Canned & jarred"
+    },
+    "chickpeas": {
+      "name": "Chickpeas (15 oz, drained)",
+      "unit": "can",
+      "kcalPerUnit": 350,
+      "category": "Canned & jarred"
+    },
+    "tomatosauce": {
+      "name": "Tomato sauce (15 oz)",
+      "unit": "can",
+      "kcalPerUnit": 110,
+      "category": "Canned & jarred"
+    },
+    "marinara": {
+      "name": "Dairy-free marinara",
+      "unit": "oz",
+      "kcalPerUnit": 17,
+      "category": "Canned & jarred"
+    },
+    "pesto": {
+      "name": "Dairy-free pesto",
+      "unit": "oz",
+      "kcalPerUnit": 130,
+      "category": "Canned & jarred"
+    },
+    "salsa": {
+      "name": "Salsa",
+      "unit": "cup",
+      "kcalPerUnit": 70,
+      "category": "Canned & jarred"
+    },
+    "yogurt": {
+      "name": "Coconut yogurt, unsweetened",
+      "unit": "cup",
+      "kcalPerUnit": 160,
+      "category": "Refrigerated & alternatives"
+    },
+    "milk": {
+      "name": "Fortified unsweetened coconut milk beverage",
+      "unit": "cup",
+      "kcalPerUnit": 45,
+      "category": "Refrigerated & alternatives"
+    },
+    "egg": {
+      "name": "Eggs",
+      "unit": "each",
+      "kcalPerUnit": 72,
+      "category": "Refrigerated & alternatives"
+    },
+    "hummus": {
+      "name": "Hummus",
+      "unit": "tbsp",
+      "kcalPerUnit": 30,
+      "category": "Refrigerated & alternatives"
+    },
+    "pb": {
+      "name": "Peanut butter",
+      "unit": "tbsp",
+      "kcalPerUnit": 95,
+      "category": "Pantry & snacks"
+    },
+    "almond": {
+      "name": "Almonds",
+      "unit": "oz",
+      "kcalPerUnit": 165,
+      "category": "Pantry & snacks"
+    },
+    "trail": {
+      "name": "Dairy-free trail mix",
+      "unit": "oz",
+      "kcalPerUnit": 145,
+      "category": "Pantry & snacks"
+    },
+    "protein": {
+      "name": "Dairy-free protein powder",
+      "unit": "scoop",
+      "kcalPerUnit": 120,
+      "category": "Pantry & snacks"
+    },
+    "oil": {
+      "name": "Olive or avocado oil",
+      "unit": "tbsp",
+      "kcalPerUnit": 120,
+      "category": "Pantry & snacks"
+    },
+    "soy": {
+      "name": "Soy sauce",
+      "unit": "tbsp",
+      "kcalPerUnit": 10,
+      "category": "Pantry & snacks"
+    },
+    "honey": {
+      "name": "Honey",
+      "unit": "tbsp",
+      "kcalPerUnit": 64,
+      "category": "Pantry & snacks"
+    },
+    "teriyaki": {
+      "name": "Dairy-free teriyaki sauce",
+      "unit": "tbsp",
+      "kcalPerUnit": 25,
+      "category": "Pantry & snacks"
+    },
+    "sugar": {
+      "name": "Brown sugar",
+      "unit": "tbsp",
+      "kcalPerUnit": 48,
+      "category": "Pantry & snacks"
+    },
+    "cornstarch": {
+      "name": "Cornstarch",
+      "unit": "tbsp",
+      "kcalPerUnit": 30,
+      "category": "Pantry & snacks"
+    },
+    "mustard": {
+      "name": "Mustard",
+      "unit": "tbsp",
+      "kcalPerUnit": 10,
+      "category": "Pantry & snacks"
+    },
+    "curry": {
+      "name": "Curry powder",
+      "unit": "tbsp",
+      "kcalPerUnit": 20,
+      "category": "Seasonings"
+    },
+    "taco": {
+      "name": "Dairy-free taco seasoning",
+      "unit": "tbsp",
+      "kcalPerUnit": 20,
+      "category": "Seasonings"
+    },
+    "chili": {
+      "name": "Chili powder",
+      "unit": "tbsp",
+      "kcalPerUnit": 20,
+      "category": "Seasonings"
+    },
+    "cumin": {
+      "name": "Ground cumin",
+      "unit": "tsp",
+      "kcalPerUnit": 8,
+      "category": "Seasonings"
+    },
+    "garam": {
+      "name": "Garam masala",
+      "unit": "tbsp",
+      "kcalPerUnit": 18,
+      "category": "Seasonings"
+    },
+    "oregano": {
+      "name": "Dried oregano",
+      "unit": "tsp",
+      "kcalPerUnit": 3,
+      "category": "Seasonings"
+    },
+    "salt": {
+      "name": "Salt",
+      "unit": "tsp",
+      "kcalPerUnit": 0,
+      "category": "Seasonings"
+    },
+    "blackpepper": {
+      "name": "Black pepper",
+      "unit": "tsp",
+      "kcalPerUnit": 5,
+      "category": "Seasonings"
+    }
+  },
+  "recipes": [
+    {
+      "id": "curry",
+      "name": "Coconut chicken curry",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 27,
+      "ingredients": [
+        {
+          "item": "chicken",
+          "quantity": 2.5
+        },
+        {
+          "item": "coconut",
+          "quantity": 2
+        },
+        {
+          "item": "rice",
+          "quantity": 2.5
+        },
+        {
+          "item": "pepper",
+          "quantity": 2
+        },
+        {
+          "item": "onion",
+          "quantity": 1
+        },
+        {
+          "item": "spinach",
+          "quantity": 5
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        },
+        {
+          "item": "curry",
+          "quantity": 2
+        },
+        {
+          "item": "salt",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Start the rice according to the package. While it cooks, dice the chicken, onion and peppers.",
+        "Heat oil in two wide skillets or a large deep saut\u00e9 pan. Saut\u00e9 chicken and vegetables about 7 minutes, stirring and turning pieces.",
+        "Stir in curry powder, salt and coconut milk. Simmer 8\u201310 minutes until chicken is cooked through. Fold in spinach.",
+        "Divide rice and curry into 8 equal portions."
+      ],
+      "tag": "Creamy curry",
+      "emoji": "\ud83c\udf5b",
+      "calories": 612
+    },
+    {
+      "id": "taco",
+      "name": "Turkey taco bowls",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 25,
+      "ingredients": [
+        {
+          "item": "turkey",
+          "quantity": 2
+        },
+        {
+          "item": "rice",
+          "quantity": 2.5
+        },
+        {
+          "item": "blackbeans",
+          "quantity": 2
+        },
+        {
+          "item": "corn",
+          "quantity": 1
+        },
+        {
+          "item": "pepper",
+          "quantity": 2
+        },
+        {
+          "item": "onion",
+          "quantity": 1
+        },
+        {
+          "item": "avocado",
+          "quantity": 2
+        },
+        {
+          "item": "salsa",
+          "quantity": 1
+        },
+        {
+          "item": "taco",
+          "quantity": 4
+        },
+        {
+          "item": "oil",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Cook rice. Dice peppers and onion; drain beans and corn.",
+        "Brown turkey with oil, onion, peppers and seasoning in a large skillet for 8\u201310 minutes. Stir in beans and corn and heat through.",
+        "Divide rice and turkey mixture into 8 portions. Add salsa and avocado at serving time; keep toppings separate for leftovers."
+      ],
+      "tag": "Tex-Mex",
+      "emoji": "\ud83c\udf2e",
+      "calories": 609
+    },
+    {
+      "id": "garlicpasta",
+      "name": "Creamy garlic chicken pasta",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 27,
+      "ingredients": [
+        {
+          "item": "chicken",
+          "quantity": 2
+        },
+        {
+          "item": "pasta",
+          "quantity": 24
+        },
+        {
+          "item": "coconut",
+          "quantity": 1
+        },
+        {
+          "item": "spinach",
+          "quantity": 5
+        },
+        {
+          "item": "tomato",
+          "quantity": 1
+        },
+        {
+          "item": "garlic",
+          "quantity": 5
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        },
+        {
+          "item": "salt",
+          "quantity": 1
+        },
+        {
+          "item": "blackpepper",
+          "quantity": 0.5
+        }
+      ],
+      "steps": [
+        "Bring a large pot of water to a boil and cook pasta; reserve a cup of pasta water.",
+        "Dice chicken, halve tomatoes and mince garlic. Saut\u00e9 chicken in oil in a large skillet or two pans.",
+        "Add garlic and tomatoes; cook 2 minutes. Add coconut milk and simmer until chicken is cooked through. Stir in spinach, salt and pepper.",
+        "Toss with drained pasta. Loosen with reserved water as needed, then portion evenly."
+      ],
+      "tag": "Creamy pasta",
+      "emoji": "\ud83c\udf5d",
+      "calories": 572
+    },
+    {
+      "id": "salmonbowl",
+      "name": "Salmon rice bowls",
+      "kind": "main",
+      "servings": 4,
+      "minutes": 25,
+      "ingredients": [
+        {
+          "item": "salmon",
+          "quantity": 1.5
+        },
+        {
+          "item": "rice",
+          "quantity": 1.25
+        },
+        {
+          "item": "broccoli",
+          "quantity": 1
+        },
+        {
+          "item": "avocado",
+          "quantity": 1
+        },
+        {
+          "item": "soy",
+          "quantity": 3
+        },
+        {
+          "item": "honey",
+          "quantity": 2
+        },
+        {
+          "item": "oil",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Preheat oven to 425\u00b0F and start the rice.",
+        "Put salmon and broccoli on a lined sheet pan; brush with oil. Whisk soy sauce and honey and brush over salmon.",
+        "Roast about 12\u201315 minutes, until salmon is cooked through and broccoli is tender. Slice avocado.",
+        "Divide rice, salmon, broccoli and avocado into 4 bowls."
+      ],
+      "tag": "Rice bowls",
+      "emoji": "\ud83d\udc1f",
+      "calories": 717
+    },
+    {
+      "id": "chili",
+      "name": "Turkey chili",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 29,
+      "ingredients": [
+        {
+          "item": "turkey",
+          "quantity": 2
+        },
+        {
+          "item": "blackbeans",
+          "quantity": 1
+        },
+        {
+          "item": "kidneybeans",
+          "quantity": 2
+        },
+        {
+          "item": "tomatoes",
+          "quantity": 2
+        },
+        {
+          "item": "onion",
+          "quantity": 1
+        },
+        {
+          "item": "pepper",
+          "quantity": 2
+        },
+        {
+          "item": "avocado",
+          "quantity": 2
+        },
+        {
+          "item": "roll",
+          "quantity": 8
+        },
+        {
+          "item": "chili",
+          "quantity": 2
+        },
+        {
+          "item": "cumin",
+          "quantity": 2
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        },
+        {
+          "item": "salt",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Dice onion and peppers, drain beans. Brown turkey in oil in a large pot with onions and peppers, about 8 minutes.",
+        "Stir in chili powder, cumin, salt, beans and tomatoes. Bring to a simmer and cook 12\u201315 minutes, until turkey is cooked through.",
+        "Divide into 8 portions; serve each with a roll and chopped avocado."
+      ],
+      "tag": "One-pot",
+      "emoji": "\ud83e\udd63",
+      "calories": 588
+    },
+    {
+      "id": "teriyaki",
+      "name": "Teriyaki chicken bowls",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 26,
+      "ingredients": [
+        {
+          "item": "chicken",
+          "quantity": 3
+        },
+        {
+          "item": "rice",
+          "quantity": 3
+        },
+        {
+          "item": "broccoli",
+          "quantity": 2
+        },
+        {
+          "item": "carrot",
+          "quantity": 0.5
+        },
+        {
+          "item": "teriyaki",
+          "quantity": 12
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        }
+      ],
+      "steps": [
+        "Cook the rice. Dice chicken, cut broccoli into small florets and thinly slice carrots (or use frozen pre-cut vegetables).",
+        "Stir-fry the chicken in oil using two pans so it cooks quickly; add the vegetables and cook until tender-crisp.",
+        "Add teriyaki sauce and simmer 2\u20133 minutes; check chicken is cooked through. Divide over rice."
+      ],
+      "tag": "Stir-fry",
+      "emoji": "\ud83c\udf5a",
+      "calories": 577
+    },
+    {
+      "id": "sausagepasta",
+      "name": "Sausage and vegetable pasta",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 26,
+      "ingredients": [
+        {
+          "item": "sausage",
+          "quantity": 2
+        },
+        {
+          "item": "pasta",
+          "quantity": 24
+        },
+        {
+          "item": "zucchini",
+          "quantity": 2
+        },
+        {
+          "item": "pepper",
+          "quantity": 2
+        },
+        {
+          "item": "onion",
+          "quantity": 1
+        },
+        {
+          "item": "marinara",
+          "quantity": 24
+        },
+        {
+          "item": "oregano",
+          "quantity": 2
+        }
+      ],
+      "steps": [
+        "Boil pasta. Dice zucchini, peppers and onion.",
+        "Brown crumbled sausage in a large deep skillet until cooked through, then add vegetables and cook 5\u20137 minutes.",
+        "Add marinara and oregano, simmer 5 minutes. Toss with drained pasta and divide into 8 portions."
+      ],
+      "tag": "Tomato pasta",
+      "emoji": "\ud83c\udf5d",
+      "calories": 662
+    },
+    {
+      "id": "shrimptacos",
+      "name": "Shrimp tacos",
+      "kind": "main",
+      "servings": 4,
+      "minutes": 20,
+      "ingredients": [
+        {
+          "item": "shrimp",
+          "quantity": 1.5
+        },
+        {
+          "item": "tortilla",
+          "quantity": 12
+        },
+        {
+          "item": "cabbage",
+          "quantity": 0.5
+        },
+        {
+          "item": "avocado",
+          "quantity": 2
+        },
+        {
+          "item": "blackbeans",
+          "quantity": 1
+        },
+        {
+          "item": "lime",
+          "quantity": 2
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        },
+        {
+          "item": "taco",
+          "quantity": 2
+        }
+      ],
+      "steps": [
+        "Shred cabbage, slice avocado and cut limes. Drain and warm beans.",
+        "Toss thawed shrimp with taco seasoning, then saut\u00e9 in oil for about 5\u20137 minutes until opaque and cooked through.",
+        "Warm tortillas. Assemble 3 tacos per portion with shrimp, cabbage, avocado and lime; serve with beans."
+      ],
+      "tag": "Tex-Mex",
+      "emoji": "\ud83c\udf64",
+      "calories": 631
+    },
+    {
+      "id": "tikka",
+      "name": "Coconut chicken tikka masala",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 27,
+      "ingredients": [
+        {
+          "item": "chicken",
+          "quantity": 2.5
+        },
+        {
+          "item": "rice",
+          "quantity": 3
+        },
+        {
+          "item": "coconut",
+          "quantity": 2
+        },
+        {
+          "item": "crushed",
+          "quantity": 1
+        },
+        {
+          "item": "onion",
+          "quantity": 1
+        },
+        {
+          "item": "spinach",
+          "quantity": 5
+        },
+        {
+          "item": "garam",
+          "quantity": 2
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        },
+        {
+          "item": "salt",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Cook rice; dice chicken and onion.",
+        "Saut\u00e9 chicken and onion in oil in a large deep skillet. Stir in garam masala and salt.",
+        "Add crushed tomatoes and coconut milk, simmer 8\u201310 minutes until chicken is cooked through. Stir in spinach.",
+        "Divide into 8 portions over rice."
+      ],
+      "tag": "Creamy curry",
+      "emoji": "\ud83c\udf5b",
+      "calories": 658
+    },
+    {
+      "id": "burrito",
+      "name": "Beef burrito bowls",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 25,
+      "ingredients": [
+        {
+          "item": "beef",
+          "quantity": 2
+        },
+        {
+          "item": "rice",
+          "quantity": 2.5
+        },
+        {
+          "item": "blackbeans",
+          "quantity": 2
+        },
+        {
+          "item": "corn",
+          "quantity": 1
+        },
+        {
+          "item": "pepper",
+          "quantity": 2
+        },
+        {
+          "item": "avocado",
+          "quantity": 2
+        },
+        {
+          "item": "romaine",
+          "quantity": 1
+        },
+        {
+          "item": "salsa",
+          "quantity": 1
+        },
+        {
+          "item": "taco",
+          "quantity": 4
+        },
+        {
+          "item": "oil",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Cook rice, drain beans and corn, chop peppers and romaine.",
+        "Brown ground beef with oil, peppers and taco seasoning until cooked through. Stir in beans and corn.",
+        "Divide into 8 bowls with rice, salsa, lettuce and avocado. Keep fresh toppings separate."
+      ],
+      "tag": "Tex-Mex",
+      "emoji": "\ud83e\udd51",
+      "calories": 621
+    },
+    {
+      "id": "pestopasta",
+      "name": "Chicken pesto pasta",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 25,
+      "ingredients": [
+        {
+          "item": "chicken",
+          "quantity": 2.5
+        },
+        {
+          "item": "pasta",
+          "quantity": 24
+        },
+        {
+          "item": "pesto",
+          "quantity": 6
+        },
+        {
+          "item": "tomato",
+          "quantity": 1
+        },
+        {
+          "item": "spinach",
+          "quantity": 5
+        },
+        {
+          "item": "oil",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Cook pasta. Dice chicken and halve tomatoes.",
+        "Saut\u00e9 chicken in oil in two skillets if necessary until cooked through. Add tomatoes and spinach for 2\u20133 minutes.",
+        "Toss with cooked pasta and dairy-free pesto; thin with pasta water if needed. Divide into 8."
+      ],
+      "tag": "Herby pasta",
+      "emoji": "\ud83c\udf3f",
+      "calories": 599
+    },
+    {
+      "id": "honeysalmon",
+      "name": "Honey garlic salmon",
+      "kind": "main",
+      "servings": 4,
+      "minutes": 28,
+      "ingredients": [
+        {
+          "item": "salmon",
+          "quantity": 1.5
+        },
+        {
+          "item": "sweetpotato",
+          "quantity": 2
+        },
+        {
+          "item": "greenbean",
+          "quantity": 1
+        },
+        {
+          "item": "honey",
+          "quantity": 2
+        },
+        {
+          "item": "garlic",
+          "quantity": 4
+        },
+        {
+          "item": "soy",
+          "quantity": 3
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        }
+      ],
+      "steps": [
+        "Preheat oven to 425\u00b0F. Cut sweet potatoes into \u00bd-inch cubes and toss with half the oil; microwave the cubes 4 minutes in a vented microwave-safe dish to jump-start cooking.",
+        "Spread potatoes on a lined sheet pan and roast 8 minutes while mixing honey, minced garlic, soy sauce and remaining oil.",
+        "Add salmon and green beans to the pan; brush salmon with glaze and roast 12\u201315 minutes until cooked through. Divide into 4 portions."
+      ],
+      "tag": "Sheet-pan",
+      "emoji": "\ud83d\udc1f",
+      "calories": 671
+    },
+    {
+      "id": "peanutcurry",
+      "name": "Coconut peanut chicken curry",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 27,
+      "ingredients": [
+        {
+          "item": "chicken",
+          "quantity": 2.5
+        },
+        {
+          "item": "rice",
+          "quantity": 2.5
+        },
+        {
+          "item": "coconut",
+          "quantity": 1
+        },
+        {
+          "item": "pb",
+          "quantity": 8
+        },
+        {
+          "item": "pepper",
+          "quantity": 2
+        },
+        {
+          "item": "carrot",
+          "quantity": 0.5
+        },
+        {
+          "item": "onion",
+          "quantity": 1
+        },
+        {
+          "item": "soy",
+          "quantity": 3
+        },
+        {
+          "item": "curry",
+          "quantity": 2
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        }
+      ],
+      "steps": [
+        "Start rice. Dice chicken, peppers and onion; thinly slice carrots.",
+        "Saut\u00e9 chicken and vegetables in oil in a large deep skillet or two pans.",
+        "Whisk coconut milk, peanut butter, soy sauce and curry powder. Add to pan and simmer 8\u201310 minutes, adding water as needed, until chicken is cooked through.",
+        "Divide into 8 portions over rice."
+      ],
+      "tag": "Creamy curry",
+      "emoji": "\ud83e\udd5c",
+      "calories": 630
+    },
+    {
+      "id": "sloppy",
+      "name": "Turkey sloppy joes",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 28,
+      "ingredients": [
+        {
+          "item": "turkey",
+          "quantity": 2.5
+        },
+        {
+          "item": "bun",
+          "quantity": 8
+        },
+        {
+          "item": "sweetpotato",
+          "quantity": 3
+        },
+        {
+          "item": "onion",
+          "quantity": 1
+        },
+        {
+          "item": "pepper",
+          "quantity": 1
+        },
+        {
+          "item": "tomatosauce",
+          "quantity": 1
+        },
+        {
+          "item": "mustard",
+          "quantity": 2
+        },
+        {
+          "item": "sugar",
+          "quantity": 2
+        },
+        {
+          "item": "oil",
+          "quantity": 3
+        },
+        {
+          "item": "salt",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Heat oven to 425\u00b0F. Dice sweet potatoes into \u00bd-inch cubes; microwave in batches 4 minutes in a vented dish and toss with two tablespoons oil. Spread on two sheet pans and roast until tender, about 15\u201318 minutes.",
+        "While potatoes cook, dice pepper and onion. Brown turkey with remaining oil and vegetables until cooked through.",
+        "Add tomato sauce, mustard, brown sugar and salt. Simmer 5 minutes. Divide among 8 buns with sweet potatoes on the side."
+      ],
+      "tag": "Sandwiches",
+      "emoji": "\ud83e\udd6a",
+      "calories": 592
+    },
+    {
+      "id": "beefbroccoli",
+      "name": "Beef and broccoli",
+      "kind": "main",
+      "servings": 8,
+      "minutes": 27,
+      "ingredients": [
+        {
+          "item": "steak",
+          "quantity": 2.5
+        },
+        {
+          "item": "rice",
+          "quantity": 3
+        },
+        {
+          "item": "broccoli",
+          "quantity": 2
+        },
+        {
+          "item": "garlic",
+          "quantity": 5
+        },
+        {
+          "item": "ginger",
+          "quantity": 1
+        },
+        {
+          "item": "soy",
+          "quantity": 6
+        },
+        {
+          "item": "sugar",
+          "quantity": 2
+        },
+        {
+          "item": "cornstarch",
+          "quantity": 2
+        },
+        {
+          "item": "oil",
+          "quantity": 3
+        }
+      ],
+      "steps": [
+        "Cook rice. Mince garlic and ginger. Mix soy sauce, sugar, cornstarch and \u00bd cup water.",
+        "Sear beef in oil in two skillets or in batches. Remove beef to a plate, then stir-fry broccoli in the skillet until tender-crisp.",
+        "Return beef, add sauce and simmer until thick and beef is cooked through. Divide over rice."
+      ],
+      "tag": "Stir-fry",
+      "emoji": "\ud83e\udd66",
+      "calories": 592
+    },
+    {
+      "id": "medchicken",
+      "name": "Mediterranean chicken bowls",
+      "kind": "main",
+      "servings": 4,
+      "minutes": 25,
+      "ingredients": [
+        {
+          "item": "chicken",
+          "quantity": 1.5
+        },
+        {
+          "item": "rice",
+          "quantity": 1.25
+        },
+        {
+          "item": "chickpeas",
+          "quantity": 1
+        },
+        {
+          "item": "cucumber",
+          "quantity": 1
+        },
+        {
+          "item": "tomato",
+          "quantity": 1
+        },
+        {
+          "item": "hummus",
+          "quantity": 8
+        },
+        {
+          "item": "lemon",
+          "quantity": 1
+        },
+        {
+          "item": "oil",
+          "quantity": 2
+        },
+        {
+          "item": "garlic",
+          "quantity": 3
+        },
+        {
+          "item": "oregano",
+          "quantity": 2
+        },
+        {
+          "item": "salt",
+          "quantity": 0.5
+        }
+      ],
+      "steps": [
+        "Cook rice. Dice chicken; season with garlic, lemon juice, oregano and salt.",
+        "Saut\u00e9 chicken in oil until cooked through. Drain chickpeas, chop cucumber and halve tomatoes.",
+        "Divide rice, chicken, vegetables, chickpeas and hummus into 4 bowls. Keep fresh toppings separate."
+      ],
+      "tag": "Fresh bowls",
+      "emoji": "\ud83c\udf4b",
+      "calories": 662
+    },
+    {
+      "id": "b1",
+      "name": "Coconut yogurt bowl",
+      "kind": "breakfast",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "yogurt",
+          "quantity": 0.75
+        },
+        {
+          "item": "granola",
+          "quantity": 0.5
+        },
+        {
+          "item": "berries",
+          "quantity": 0.5
+        },
+        {
+          "item": "banana",
+          "quantity": 0.5
+        }
+      ],
+      "steps": [
+        "Top yogurt with granola, berries and sliced banana."
+      ],
+      "tag": "Breakfast",
+      "emoji": "\ud83e\udd63",
+      "calories": 433
+    },
+    {
+      "id": "b2",
+      "name": "Peanut butter toast",
+      "kind": "breakfast",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "bread",
+          "quantity": 2
+        },
+        {
+          "item": "pb",
+          "quantity": 2
+        },
+        {
+          "item": "banana",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Toast bread, spread with peanut butter and serve with banana."
+      ],
+      "tag": "Breakfast",
+      "emoji": "\ud83c\udf5e",
+      "calories": 475
+    },
+    {
+      "id": "b3",
+      "name": "Eggs and avocado toast",
+      "kind": "breakfast",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "egg",
+          "quantity": 2
+        },
+        {
+          "item": "bread",
+          "quantity": 2
+        },
+        {
+          "item": "avocado",
+          "quantity": 0.5
+        },
+        {
+          "item": "oil",
+          "quantity": 0.5
+        }
+      ],
+      "steps": [
+        "Scramble eggs in oil; toast bread and top with mashed avocado."
+      ],
+      "tag": "Breakfast",
+      "emoji": "\ud83c\udf73",
+      "calories": 504
+    },
+    {
+      "id": "b4",
+      "name": "Cereal and fruit",
+      "kind": "breakfast",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "cereal",
+          "quantity": 1.5
+        },
+        {
+          "item": "milk",
+          "quantity": 1
+        },
+        {
+          "item": "banana",
+          "quantity": 1
+        },
+        {
+          "item": "almond",
+          "quantity": 0.5
+        }
+      ],
+      "steps": [
+        "Pour coconut milk over cereal and serve with banana and almonds."
+      ],
+      "tag": "Breakfast",
+      "emoji": "\ud83e\udd63",
+      "calories": 473
+    },
+    {
+      "id": "b5",
+      "name": "Overnight oats",
+      "kind": "breakfast",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "oats",
+          "quantity": 0.5
+        },
+        {
+          "item": "milk",
+          "quantity": 1
+        },
+        {
+          "item": "pb",
+          "quantity": 2
+        },
+        {
+          "item": "berries",
+          "quantity": 0.5
+        }
+      ],
+      "steps": [
+        "Combine oats, milk and peanut butter; refrigerate overnight and add berries in the morning."
+      ],
+      "tag": "Breakfast",
+      "emoji": "\ud83e\uded0",
+      "calories": 425
+    },
+    {
+      "id": "s1",
+      "name": "Apple and almonds",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "apple",
+          "quantity": 1
+        },
+        {
+          "item": "almond",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Serve together."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83c\udf4e",
+      "calories": 260
+    },
+    {
+      "id": "s2",
+      "name": "Banana and peanut butter",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "banana",
+          "quantity": 1
+        },
+        {
+          "item": "pb",
+          "quantity": 2
+        }
+      ],
+      "steps": [
+        "Slice banana and serve with peanut butter."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83c\udf4c",
+      "calories": 295
+    },
+    {
+      "id": "s3",
+      "name": "Hummus, carrots and pita",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "hummus",
+          "quantity": 3
+        },
+        {
+          "item": "carrot",
+          "quantity": 0.25
+        },
+        {
+          "item": "pita",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Serve sliced carrots and pita with hummus."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\udd55",
+      "calories": 301
+    },
+    {
+      "id": "s4",
+      "name": "Coconut yogurt and granola",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "yogurt",
+          "quantity": 0.75
+        },
+        {
+          "item": "granola",
+          "quantity": 0.25
+        }
+      ],
+      "steps": [
+        "Top yogurt with granola."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\udd63",
+      "calories": 230
+    },
+    {
+      "id": "s5",
+      "name": "Protein shake and apple",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "protein",
+          "quantity": 1
+        },
+        {
+          "item": "milk",
+          "quantity": 1
+        },
+        {
+          "item": "apple",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Blend or shake protein powder with coconut milk; serve with apple."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\udd64",
+      "calories": 260
+    },
+    {
+      "id": "s6",
+      "name": "Trail mix and orange",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "trail",
+          "quantity": 1.5
+        },
+        {
+          "item": "orange",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Serve together."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83c\udf4a",
+      "calories": 288
+    },
+    {
+      "id": "a1",
+      "name": "Almonds",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "almond",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Measure one ounce."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\udd5c",
+      "calories": 165
+    },
+    {
+      "id": "a2",
+      "name": "Banana",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "banana",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Serve one banana."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83c\udf4c",
+      "calories": 105
+    },
+    {
+      "id": "a3",
+      "name": "Toast with peanut butter",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "bread",
+          "quantity": 1
+        },
+        {
+          "item": "pb",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Toast bread and spread with peanut butter."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83c\udf5e",
+      "calories": 185
+    },
+    {
+      "id": "a4",
+      "name": "Coconut yogurt with berries",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "yogurt",
+          "quantity": 1
+        },
+        {
+          "item": "berries",
+          "quantity": 0.5
+        }
+      ],
+      "steps": [
+        "Top yogurt with berries."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\uded0",
+      "calories": 200
+    },
+    {
+      "id": "a5",
+      "name": "Trail mix",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "trail",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Measure one ounce."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\udd5c",
+      "calories": 145
+    },
+    {
+      "id": "a6",
+      "name": "Apple",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "apple",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Serve one apple."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83c\udf4e",
+      "calories": 95
+    },
+    {
+      "id": "a7",
+      "name": "Hummus and pita",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "hummus",
+          "quantity": 2
+        },
+        {
+          "item": "pita",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Serve pita with hummus."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\udd59",
+      "calories": 225
+    },
+    {
+      "id": "a8",
+      "name": "Peanut butter oatmeal",
+      "kind": "snack",
+      "servings": 1,
+      "minutes": 5,
+      "ingredients": [
+        {
+          "item": "oats",
+          "quantity": 0.5
+        },
+        {
+          "item": "milk",
+          "quantity": 1
+        },
+        {
+          "item": "pb",
+          "quantity": 1
+        }
+      ],
+      "steps": [
+        "Microwave oats and coconut milk; stir in peanut butter."
+      ],
+      "tag": "Snack",
+      "emoji": "\ud83e\udd63",
+      "calories": 290
+    }
+  ],
+  "days": [
+    {
+      "breakfast": "b1",
+      "lunch": "curry",
+      "dinner": "curry",
+      "snacks": [
+        "s3"
+      ],
+      "cook": [
+        "curry"
+      ]
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "curry",
+      "dinner": "curry",
+      "snacks": [
+        "s1"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b3",
+      "lunch": "taco",
+      "dinner": "taco",
+      "snacks": [
+        "s4"
+      ],
+      "cook": [
+        "taco"
+      ]
+    },
+    {
+      "breakfast": "b4",
+      "lunch": "taco",
+      "dinner": "taco",
+      "snacks": [
+        "s1"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b5",
+      "lunch": "garlicpasta",
+      "dinner": "garlicpasta",
+      "snacks": [
+        "s5",
+        "a1"
+      ],
+      "cook": [
+        "garlicpasta"
+      ]
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "garlicpasta",
+      "dinner": "garlicpasta",
+      "snacks": [
+        "s2"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b1",
+      "lunch": "salmonbowl",
+      "dinner": "salmonbowl",
+      "snacks": [
+        "a5"
+      ],
+      "cook": [
+        "salmonbowl"
+      ]
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "chili",
+      "dinner": "chili",
+      "snacks": [
+        "s1"
+      ],
+      "cook": [
+        "chili"
+      ]
+    },
+    {
+      "breakfast": "b1",
+      "lunch": "chili",
+      "dinner": "chili",
+      "snacks": [
+        "s3"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b5",
+      "lunch": "teriyaki",
+      "dinner": "teriyaki",
+      "snacks": [
+        "s2",
+        "a5"
+      ],
+      "cook": [
+        "teriyaki"
+      ]
+    },
+    {
+      "breakfast": "b3",
+      "lunch": "teriyaki",
+      "dinner": "teriyaki",
+      "snacks": [
+        "s6"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b4",
+      "lunch": "sausagepasta",
+      "dinner": "sausagepasta",
+      "snacks": [
+        "s4"
+      ],
+      "cook": [
+        "sausagepasta"
+      ]
+    },
+    {
+      "breakfast": "b1",
+      "lunch": "sausagepasta",
+      "dinner": "sausagepasta",
+      "snacks": [
+        "s1"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "shrimptacos",
+      "dinner": "shrimptacos",
+      "snacks": [
+        "s5"
+      ],
+      "cook": [
+        "shrimptacos"
+      ]
+    },
+    {
+      "breakfast": "b5",
+      "lunch": "tikka",
+      "dinner": "tikka",
+      "snacks": [
+        "s1"
+      ],
+      "cook": [
+        "tikka"
+      ]
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "tikka",
+      "dinner": "tikka",
+      "snacks": [
+        "s3"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b1",
+      "lunch": "burrito",
+      "dinner": "burrito",
+      "snacks": [
+        "s4"
+      ],
+      "cook": [
+        "burrito"
+      ]
+    },
+    {
+      "breakfast": "b3",
+      "lunch": "burrito",
+      "dinner": "burrito",
+      "snacks": [
+        "s1"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b4",
+      "lunch": "pestopasta",
+      "dinner": "pestopasta",
+      "snacks": [
+        "s6"
+      ],
+      "cook": [
+        "pestopasta"
+      ]
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "pestopasta",
+      "dinner": "pestopasta",
+      "snacks": [
+        "s2"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b1",
+      "lunch": "honeysalmon",
+      "dinner": "honeysalmon",
+      "snacks": [
+        "s5"
+      ],
+      "cook": [
+        "honeysalmon"
+      ]
+    },
+    {
+      "breakfast": "b1",
+      "lunch": "peanutcurry",
+      "dinner": "peanutcurry",
+      "snacks": [
+        "s4"
+      ],
+      "cook": [
+        "peanutcurry"
+      ]
+    },
+    {
+      "breakfast": "b3",
+      "lunch": "peanutcurry",
+      "dinner": "peanutcurry",
+      "snacks": [
+        "s1"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "sloppy",
+      "dinner": "sloppy",
+      "snacks": [
+        "s3"
+      ],
+      "cook": [
+        "sloppy"
+      ]
+    },
+    {
+      "breakfast": "b4",
+      "lunch": "sloppy",
+      "dinner": "sloppy",
+      "snacks": [
+        "s6"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b5",
+      "lunch": "beefbroccoli",
+      "dinner": "beefbroccoli",
+      "snacks": [
+        "s2"
+      ],
+      "cook": [
+        "beefbroccoli"
+      ]
+    },
+    {
+      "breakfast": "b1",
+      "lunch": "beefbroccoli",
+      "dinner": "beefbroccoli",
+      "snacks": [
+        "s1",
+        "a2"
+      ],
+      "cook": []
+    },
+    {
+      "breakfast": "b2",
+      "lunch": "medchicken",
+      "dinner": "medchicken",
+      "snacks": [
+        "s5"
+      ],
+      "cook": [
+        "medchicken"
+      ]
+    }
+  ]
+}

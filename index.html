@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f4ee">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Meal Planner">
+  <title>Meal Planner</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="./icons/icon-192.png" alt="" width="42" height="42"><div><div class="brand-title">Meal planner</div><div id="plan-title" class="muted small">Four-week meal rotation</div></div></div>
+    <button class="icon-button" id="settings-btn" aria-label="Settings" title="Settings"><span aria-hidden="true">⚙</span></button>
+  </header>
+  <main id="content" tabindex="-1"><p class="loading">Loading your meal plan…</p></main>
+  <nav id="nav" class="bottom-nav" aria-label="Main navigation"></nav>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="recipe-dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <noscript><p>JavaScript is required to use the planner.</p></noscript>
+</body>
+</html>
