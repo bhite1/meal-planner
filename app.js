@@ -13,7 +13,8 @@ const icons={
   recipes:'<path d="M5 3h13a1 1 0 0 1 1 1v17H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3m-3 15a3 3 0 0 1 3-3h13M8 7h6m-6 4h6"/>',
   previous:'<path d="m14 18-6-6 6-6"/>',
   next:'<path d="m10 6 6 6-6 6"/>',
-  close:'<path d="m6 6 12 12M18 6 6 18"/>'
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  external:'<path d="M14 4h6v6m0-6-9 9M20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6"/>'
 };
 const svg=(n)=>'<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[n]+'</svg>';
 const esc=(s)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -100,13 +101,46 @@ function prettyQty(q,unit){q=Math.round(q*1000)/1000;let whole=Math.floor(q),fra
   let label=unit;if(q>1&&['can','cup','slice','clove','scoop','pint','head'].includes(unit))label+='s';
   return num+' '+label;
 }
+// Build standard public product-search links. No Safeway account, API or background requests.
+const SAFEWAY_TERMS=Object.freeze({
+  'Chicken breast':'boneless skinless chicken breast',
+  'Ground turkey (93% lean)':'93% lean ground turkey',
+  'Thin-sliced lean beef':'thin sliced lean beef',
+  'Berries (fresh or frozen)':'berries',
+  'Rice (dry)':'rice',
+  'Pasta (dry)':'pasta',
+  'Rolled oats (dry)':'rolled oats',
+  'Full-fat coconut milk (13.5 oz)':'canned full fat coconut milk',
+  'Black beans (15 oz, drained)':'canned black beans',
+  'Kidney beans (15 oz, drained)':'canned kidney beans',
+  'Corn (15 oz, drained)':'canned corn',
+  'Diced tomatoes (14.5 oz)':'canned diced tomatoes',
+  'Crushed tomatoes (14.5 oz)':'canned crushed tomatoes',
+  'Chickpeas (15 oz, drained)':'canned chickpeas',
+  'Tomato sauce (15 oz)':'canned tomato sauce',
+  'Coconut yogurt, unsweetened':'unsweetened dairy free coconut yogurt',
+  'Fortified unsweetened coconut milk beverage':'unsweetened fortified coconut milk beverage'
+});
+function safewaySearchUrl(name){
+  const query=Object.hasOwn(SAFEWAY_TERMS,name)?SAFEWAY_TERMS[name]:name.trim();
+  const params=new URLSearchParams({q:query});
+  return 'https://www.safeway.com/shop/search-results.html?'+params.toString().replace(/\+/g,'%20');
+}
+function shopRow(x,checked){
+  const linkContent='Safeway '+svg('external');
+  const link=checked
+    ? '<span class="safeway-link is-disabled" aria-hidden="true">'+linkContent+'</span>'
+    : '<a class="safeway-link" href="'+esc(safewaySearchUrl(x.name))+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Search Safeway for '+esc(x.name)+' (opens in a new tab)">'+linkContent+'</a>';
+  return '<div class="shop-row"><label class="shop-item '+(checked?'checked':'')+'"><input type="checkbox" data-shop="'+esc(x.id)+'" '+(checked?'checked':'')+'><span class="grow"><span class="shop-name">'+esc(x.name)+'</span><span class="shop-qty">'+esc(prettyQty(x.qty,x.unit))+'</span></span></label>'+link+'</div>';
+}
 function shopView(){const list=quantitiesForWeek(),key=state.startDate+'|'+week,checked=state.checks[key]||{},done=list.filter(x=>checked[x.id]).length;
   const categories=['Meat & seafood','Produce','Grains & bread','Canned & jarred','Refrigerated & alternatives','Pantry & snacks','Seasonings'];
   for(const x of list)if(!categories.includes(x.category))categories.push(x.category);
   return heading('Shopping list','Shared household · '+weekRange())+weekTabs()+
   '<section class="card shopping-summary"><div class="grow"><div class="small muted">Groceries checked</div><strong id="shop-count">'+done+' / '+list.length+'</strong><div class="progress" style="margin:6px 0;background:var(--soft)"><span id="shop-progress" style="width:'+100*done/list.length+'%;background:var(--accent)"></span></div></div><button class="button secondary" data-action="reset-checks">Reset</button></section>'+
-  '<div class="row between" style="margin:10px 0"><button class="text-button" data-action="hide-checked">'+(state.hideChecked?'Show all items':'Hide checked items')+'</button><button class="text-button" data-action="copy-list">Copy list</button></div>'+
-  categories.map(c=>{const rows=list.filter(x=>x.category===c&&(!state.hideChecked||!checked[x.id])).sort((a,b)=>a.name.localeCompare(b.name));if(!rows.length)return '';return '<div class="section-head"><h2>'+esc(c)+'</h2></div><section class="card check-list">'+rows.map(x=>'<label class="shop-item '+(checked[x.id]?'checked':'')+'"><input type="checkbox" data-shop="'+esc(x.id)+'" '+(checked[x.id]?'checked':'')+'><span class="grow">'+esc(x.name)+'</span><span class="shop-qty">'+esc(prettyQty(x.qty,x.unit))+'</span></label>').join('')+'</section>'}).join('')+
+  '<div class="shop-tools"><button class="text-button" data-action="hide-checked">'+(state.hideChecked?'Show all items':'Hide checked items')+'</button><div class="shop-copy-tools"><button class="text-button" data-action="copy-remaining" '+(done===list.length?'disabled':'')+'>Copy remaining</button><button class="text-button" data-action="copy-list">Copy all</button></div></div>'+
+  '<p class="small muted safeway-intro">Tap Safeway to find an ingredient, then check it off here once you have added it to your cart. Review package sizes and dairy-free labels before ordering.</p>'+
+  categories.map(c=>{const rows=list.filter(x=>x.category===c&&(!state.hideChecked||!checked[x.id])).sort((a,b)=>a.name.localeCompare(b.name));if(!rows.length)return '';return '<div class="section-head"><h2>'+esc(c)+'</h2></div><section class="card check-list">'+rows.map(x=>shopRow(x,Boolean(checked[x.id]))).join('')+'</section>'}).join('')+
   (state.hideChecked&&done===list.length?'<p class="card empty">Everything is checked off.</p>':'')+
   '<p class="notice">Quantities are exact recipe amounts before package rounding. Buy whole packages as needed and check your existing pantry. This list follows the planned batch sizes, not temporary recipe scaling.</p>';
 }
@@ -186,7 +220,7 @@ async function importFile(file){
     notify('Shared plan updated. Both devices will receive it.');
   }catch(e){notify('Import failed: '+e.message)}finally{const i=$('import-input');if(i)i.value=''}
 }
-async function copyList(){let text='Week '+(week+1)+' shopping list\n'+quantitiesForWeek().map(x=>((state.checks[state.startDate+'|'+week]||{})[x.id]?'[x] ':'[ ] ')+x.name+' — '+prettyQty(x.qty,x.unit)).join('\n');try{await navigator.clipboard.writeText(text);notify('Shopping list copied.')}catch(e){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();try{if(!document.execCommand('copy'))throw new Error('copy failed');notify('Shopping list copied.')}catch(e){notify('Copy unavailable. Use the shopping list on screen.')}t.remove()}}
+async function copyList(remainingOnly=false){const checked=state.checks[state.startDate+'|'+week]||{},items=quantitiesForWeek().filter(x=>!remainingOnly||!checked[x.id]);if(!items.length){notify('No remaining groceries.');return;}let text='Week '+(week+1)+' shopping list'+(remainingOnly?' (remaining)':'')+'\n'+items.map(x=>(remainingOnly?'':checked[x.id]?'[x] ':'[ ] ')+x.name+' — '+prettyQty(x.qty,x.unit)).join('\n');try{await navigator.clipboard.writeText(text);notify('Shopping list copied.')}catch(e){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();try{if(!document.execCommand('copy'))throw new Error('copy failed');notify('Shopping list copied.')}catch(e){notify('Copy unavailable. Use the shopping list on screen.')}t.remove()}}
 function statusDraw(){
   const p=$('sync-status'),s=cloudState?.status||'Connecting';
   p.textContent=sharedReady?s:'';
@@ -294,6 +328,7 @@ document.addEventListener('click',async(e)=>{
       case 'hide-checked':queued(cloud.setPreference({hideChecked:!state.hideChecked}));break;
       case 'reset-checks':if(confirm('Clear this week’s shared grocery checkmarks for both users?'))queued(cloud.resetWeek(week,quantitiesForWeek().map(x=>x.id)));break;
       case 'copy-list':await copyList();break;
+      case 'copy-remaining':await copyList(true);break;
       case 'save-date':{
         const date=$('start-date').value;
         if(!validDate(date)){notify('Choose a valid date.');break;}
@@ -337,7 +372,7 @@ async function primeWorker(){
       if(!worker)return Promise.resolve(false);
       return new Promise(resolve=>{
         const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false)},250);
-        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.0.0')};
+        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.1.0')};
         try{worker.postMessage('GET_VERSION',[channel.port2])}catch{clearTimeout(timer);resolve(false)}
       });
     }
@@ -363,7 +398,7 @@ async function primeWorker(){
     let localPlan=bundled;
     if(oldPlan){try{localPlan=validatePlan(oldPlan)}catch{notify('The previous imported plan was invalid. The original is available.');}}
     if(legacyAvailable)legacy={plan:localPlan,state:cleanState(oldState)};
-    const {makeCloud}=await import('./firebase-sync.js?v=2.0.0');
+    const {makeCloud}=await import('./firebase-sync.js?v=2.1.0');
     cloud=await makeCloud({onChange:receiveCloud,onError:msg=>{uiError=msg;notify(msg);if(!sharedReady)renderGate();}});
   }catch(e){
     cloudState={phase:'error',message:'Could not load Firebase or the app files. Check your connection and reload. '+e.message};renderGate();

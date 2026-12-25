@@ -1,9 +1,9 @@
 // When changing bundled app files or SDK versions, increment CACHE.
-const CACHE = 'meal-planner-v2.0.0';
+const CACHE = 'meal-planner-v2.1.0';
 const SDK_ROOT = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const SDK_FILES = ['firebase-app.js','firebase-auth.js','firebase-firestore.js'].map(p=>SDK_ROOT+p);
-const FILES = ['./','./index.html','./styles.css?v=2.0.0','./app.js?v=2.0.0',
-  './firebase-sync.js?v=2.0.0','./firebase-config.js','./meal-plan.json','./manifest.json',
+const FILES = ['./','./index.html','./styles.css?v=2.1.0','./app.js?v=2.1.0',
+  './firebase-sync.js?v=2.1.0','./firebase-config.js','./meal-plan.json','./manifest.json',
   './icons/apple-touch-icon.png','./icons/icon-192.png','./icons/icon-512.png','./icons/maskable-512.png'];
 const localFiles = new Set(FILES.map(p=>new URL(p,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil(

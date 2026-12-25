@@ -1,8 +1,36 @@
-# Meal Planner · Version 2
+# Meal Planner · Version 2.1
 
 The existing four-week meal planner, upgraded with Firebase Authentication (Google sign-in), Cloud Firestore shared storage, and persistent offline caching.
 
 **Live URL:** https://bhite1.github.io/meal-planner/
+
+## Updating an existing version 2 installation
+
+Version 2.1 adds Safeway product-search links and a **Copy remaining** option to the weekly Shop screen. There are no new API keys, Firebase permissions, storage fields or rules changes. Existing sign-in, household plans, checkmarks and offline synchronization remain unchanged.
+
+Download the version 2.1 ZIP to Files, upload it to the root of your existing GitHub Codespace, and run the commands below. Back up any uncommitted edits first.
+
+```bash
+git status
+unzip -o meal-planner-v2.1.zip app.js styles.css index.html sw.js README.md
+rm meal-planner-v2.1.zip
+git add app.js styles.css index.html sw.js README.md
+git commit -m "Version 2.1: Safeway shopping links"
+git push origin main
+```
+
+Wait for the GitHub Pages deployment, then reopen or reload the planner online. Close and reopen an installed home-screen app if the previous version remains cached. Do not clear website data or reset Firestore.
+
+### Shop with Safeway
+
+- In **Shop**, select the week and tap **Safeway** beside an unchecked grocery. It opens a standard public product-search URL in a separate tab (or the Safeway app if your device handles that URL).
+- Choose the right product and package size, add it to your Safeway cart, then return to the planner and check it off. A checked item has no active Safeway link until it is unchecked.
+- **Copy remaining** copies only unchecked ingredients and quantities. **Copy all** preserves the prior full-list copy behavior.
+- You complete delivery ordering, product substitutions, payment and checkout through Safeway. This is not an automatic cart, inventory or price sync.
+- The links use the ingredient name only, with clearer shopping terms for some default ingredients. They also work for imported plans. A search is not an assurance that a product is dairy-free; review product labels. Searches require internet access, while planner checklists retain their existing offline behavior.
+- No Safeway passwords, cookies, tokens, household identifiers or API credentials are sent by the planner. Only the selected search term is in the URL opened on your tap.
+
+The setup instructions below are retained for a fresh version 2 installation; skip them if your existing Firebase-enabled planner is already working.
 
 ## Before deploying
 
@@ -16,14 +44,14 @@ The public web configuration is already filled in. The public API key is not an 
 
 ## Upgrade GitHub Pages from an iPad
 
-Download the version 2 ZIP to Files. Upload the ZIP (not the private rules file) into your existing Codespaces repository root. First make sure any modifications you want to keep are committed or backed up. Run:
+Download the version 2.1 ZIP to Files. Upload the ZIP (not the private rules file) into your existing Codespaces repository root. First make sure any modifications you want to keep are committed or backed up. Run:
 
 ```bash
 git status
-unzip -o meal-planner-v2.zip
-rm meal-planner-v2.zip
-git add .
-git commit -m "Version 2: shared Firebase storage"
+unzip -o meal-planner-v2.1.zip
+rm meal-planner-v2.1.zip
+git add .nojekyll app.js styles.css index.html sw.js README.md PLAN-FORMAT.md firebase-config.js firebase-sync.js meal-plan.json manifest.json icons
+git commit -m "Version 2.1: shared Firebase storage and Safeway links"
 git push origin main
 ```
 
@@ -49,7 +77,7 @@ A fresh sign-in and first data load require internet access. The installed PWA a
 
 - **Today:** selected day's meals, per-person estimates, your personal target and cooking status.
 - **Plan:** switch weeks and days.
-- **Shop:** check off groceries in real time. Reset only after confirmation; it resets that week's shared checkmarks.
+- **Shop:** check off groceries in real time, search Safeway for unchecked groceries, and copy the full or remaining list. Reset only after confirmation; it resets that week's shared checkmarks.
 - **Cook:** recipes and batch completion checkboxes shared with the household.
 - **Recipes:** searchable library; temporary ingredient scaling does not change the grocery plan.
 - **Settings:** current account, shared start date, personal target, import/export, and sign out.
