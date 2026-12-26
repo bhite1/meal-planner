@@ -1,8 +1,64 @@
-# Meal Planner · Version 2.6 (Phase 5)
+# Meal Planner · Version 2.7 (Phase 6)
 
-The shared Meal Planner plus private Google-account profiles, nutrition diaries, fitness logs and a combined personal progress dashboard.
+Shared meal planning with independent private profiles, nutrition, fitness, progress and backup/recovery.
 
 **Live URL:** https://bhite1.github.io/meal-planner/
+
+## Version 2.7 — Phase 6: backup and recovery
+
+### Upgrade from the working v2.6 installation
+
+**Keep the existing Phase 4 Firestore rules. No rule change, migration or new collection is required.**
+
+1. Upload **meal-planner-v2.7-phase6.zip** to the existing GitHub Codespace repository root. Back up uncommitted changes first. Do not upload downloaded private or shared backup JSON files, source templates or the rules file to the public repository.
+2. Run:
+
+```bash
+git status
+unzip -o meal-planner-v2.7-phase6.zip
+rm meal-planner-v2.7-phase6.zip
+git add app.js firebase-sync.js index.html styles.css sw.js README.md
+git commit -m "Version 2.7: safe backup and recovery"
+git push origin main
+```
+
+3. Wait for GitHub Pages to deploy and reopen the PWA online on both devices. Existing data stays in place; installing this update does not perform a restore or reset.
+4. Tap the Settings gear → **Backup & recovery**. Export a shared backup once and a full private backup under each account.
+
+### Full private backup
+
+- Export the signed-in account's full saved history, not just the date range currently displayed: profile, private preferences, nutrition references, nutrition entries and day statuses, fitness records (including strength, measurements and weekly reviews).
+- Explicit one-time reads from the server, not cached date-window results. Nutrition day revisions are checked both before and after reading entries; if the diary changes during the export, it asks you to retry. Other collections are read separately, so avoid editing on another device while exporting. The backup file is not a globally atomic Firestore snapshot.
+- Each JSON file contains its original Google UID, format version, export timestamp, canonical fitness units and data fields. Canonical units are the same as in Firestore (kg, cm, km, liters). No Firebase authentication tokens, credentials, or other user's records are included. JSON is unencrypted; store it securely on a trusted device. Do not commit files to GitHub. Backups are manual, not uploaded automatically or sent to another service.
+- **Choose private backup to restore** opens and validates the original-account file, then shows record counts and a preview. Select any groups and an optional inclusive start/end date for nutrition and fitness history. Existing preferences/profile/reference documents are preserved as whole documents; absent ones can be restored. Empty selected groups do nothing.
+- Restoration is non-destructive: records are addressed by original document ID. Missing records are created; identical ones are skipped; conflicting current records are retained and reported. It does not delete records or overwrite current data. Re-creating the same real-world event with a different record ID constitutes a separate record; the app does not guess whether two different IDs are duplicates.
+- Nutrition restores use the existing day revision logic. An entirely new backed-up day with all its records restored in a single transaction can retain its completed status. Adding food to an existing day makes it incomplete for review; existing conflicting daily statuses are kept when no food is added. Very large days restored in multiple transaction groups are left incomplete. The backup's original revision number is not reused for new writes.
+- Independent transaction groups (up to 100 ordinary records per group) make large restores resumable. If interrupted, completed groups remain, and retrying the same file will skip existing records rather than duplicate them. The displayed counts distinguish additions, identical records, conflicts and reopened days. These are document counts, not always an exact sum of preview rows because day-status updates are reported separately. No bulk destructive reset is offered. To replace a conflicting value intentionally, review and edit it in the original tab.
+- On-demand export or restore requires connectivity and synchronized local changes. Routine date-bounded listeners are unchanged. The app keeps only a memory-only preview, clears it on account switch/sign-out, and blocks other local operations while recovery is active. The current application file limit is 50 MiB / 100,000 combined history records. Full-history operations make Firestore reads/writes and can take time; they count toward your existing Firebase quota.
+
+### Shared backup with portions
+
+- Export the active server-confirmed meal plan, start date, shared shopping/cooking checks and saved planned-portion documents from both members. No private preferences, profile, actual intake or fitness logs are included.
+- Shared backup format v3 remains separate from private backup and Progress report exports. Existing raw meal-plan JSON, v1 and v2 shared backups can still be imported. Older backups did not store portions, so those imports reset the new rotation to the original one-portion defaults as before. The legacy cached plan/check backup remains available when offline or waiting for sync; it can be stale and does not include portions.
+- **Import meal plan or shared backup:** after explicit confirmation, a v3 backup creates a new shared rotation and restores the plan, date, checks and the signed-in person's portions. Existing rotation progress is replaced; private histories are unchanged. The plan/checks and first (up to 200) owner portions are seeded atomically; exceptionally large portion sets continue in bounded transactions. Review the reported result before beginning to shop or cook.
+- **Restore my portions only:** after one member restores the shared rotation, the other signs in, selects this action, and chooses the same v3 backup. It verifies the active plan and start date match, restores that account's missing selections and preserves existing selections. It does not recreate the shared rotation. It cannot overwrite another member's portion document. The initial restorer can also use this action to resume a partially completed portion restore. If the connection fails during full restore, first check the active rotation before retrying; do not run the full plan import a second time if the shared plan was already restored.
+- A backup can represent different moments across plan/check/portion reads. It checks that the plan rotation and content did not change during the read; avoid edits during export for a consistent household backup. There are no automated scheduled backups or new paid services. Exports are client downloads.
+
+### Security and validation
+
+No Firestore Rules changes were made. The existing verified Google allowlist and UID-owned paths remain authoritative. Both household members can read shared planned portions, but only the matching UID can create/update its portion documents. This applies even during shared restore: no administrative or cross-account exception is introduced. Private recovery transactions are always scoped to the signed-in user's own existing documents; they reject a different UID's backup at the application layer. File UID binding prevents accidental cross-account import, not cryptographic authenticity; do not restore untrusted files.
+
+### Post-deployment verification (safe order)
+
+1. Check shared plan, portions, shopping/cooking checks, nutrition, fitness, profile and Progress under both accounts.
+2. Export the shared backup and each user's full private backup. Confirm the shared file has only shared contents and each private file contains only the signed-in account's records including older dates. Keep backups private. Do not reset anything just to test.
+3. Reopen your own private backup, select a small date range and a record group that already exists, and restore it. Expect identical records skipped, no duplicate records, and conflicts retained. Verify a different account's private file cannot be loaded for restore. Check offline controls and progress messages.
+4. Only if an actual recovery is wanted: export the current shared backup first. Restore the desired shared v3 backup once, then sign in as the other user and use Restore my portions only. Verify the plan/checks and both members' portions; do not restore the full plan twice.
+5. In Firebase Rules Playground or Emulator, use nonproduction test payloads to verify: an allowlisted verified Google member may get/list only their own `nutritionEntries`, `nutritionDays`, `fitnessRecords`, and get own `personal/profile`, `personal/nutritionGoals`, preferences; cross-UID, non-allowlisted, unauthenticated and non-Google access is denied; valid same-UID record writes pass and malformed writes fail. Both authorized members can read portions; only the owner can write a portion document, even in a new rotation. Existing shared-plan/checklist permissions remain unchanged.
+
+Local Node UI regression and simulated Firebase tests pass, including full-history export, server-read failure, old backup imports, selective restores, duplicate IDs, conflict preservation, nutrition completion status and revision checks, interrupted and large restores, cached fallback, owner-only portion recovery and account-switch behavior. A real browser and Firestore Rules Emulator were unavailable in this workspace. The simulator is not proof of deployed security rule execution; verify using the Firebase console and your own accounts after deployment.
+
+## Historical Phase 5 installation notes (already deployed)
 
 ## Version 2.6 — Phase 5: private progress review
 

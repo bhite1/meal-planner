@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, collection, query, where, onSnapshot, setDoc, runTransaction, serverTimestamp
+  doc, collection, query, where, onSnapshot, getDocFromServer, getDocsFromServer, setDoc, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -134,6 +134,96 @@ function validateFitness(id,d){
     throw new Error("Enter an exercise and at least one completed set of repetitions.");
   return clean;
 }
+// Phase 6 backup formats. Backups contain data only, never Firestore timestamps,
+// tokens or credentials. Existing owner-only rules remain the authority.
+const PRIVATE_BACKUP_TYPE="meal-planner-private-backup";
+const SHARED_BACKUP_TYPE="meal-planner-shared-backup";
+const BACKUP_BYTES=50*1024*1024;
+const BACKUP_ROWS=100000;
+const BACKUP_CHUNK=100;
+const PRIVATE_GROUPS=["preferences","profile","nutritionGoals","nutritionHistory","fitnessHistory"];
+const exactKeys=(obj,keys)=>!!obj&&typeof obj==="object"&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+const sameData=(a,b)=>{
+  if(a===b)return true;
+  if(!a||!b||typeof a!=="object"||typeof b!=="object"||Array.isArray(a)!==Array.isArray(b))return false;
+  const ka=Object.keys(a),kb=Object.keys(b);
+  return ka.length===kb.length&&ka.every(k=>Object.hasOwn(b,k)&&sameData(a[k],b[k]));
+};
+function backupPrefs(d){
+  if(d===null)return null;
+  if(!d||typeof d!=="object"||Array.isArray(d)||!Object.keys(d).length||
+    !Object.keys(d).every(k=>["dailyTarget","hideChecked"].includes(k))||
+    (Object.hasOwn(d,"dailyTarget")&&![1900,1950,2000,2050,2100].includes(d.dailyTarget))||
+    (Object.hasOwn(d,"hideChecked")&&typeof d.hideChecked!=="boolean"))throw new Error("Invalid saved preferences in backup.");
+  return Object.fromEntries(["dailyTarget","hideChecked"].filter(k=>Object.hasOwn(d,k)).map(k=>[k,d[k]]));
+}
+function backupProfile(d){
+  if(d===null)return null;
+  const clean=Object.fromEntries(PERSONAL_FIELDS.map(k=>[k,d[k]]));
+  return validatePersonal(clean);
+}
+function backupDay(d){
+  if(!exactKeys(d,["date","complete","revision"])||!logDate(d.date)||typeof d.complete!=="boolean"||
+      !Number.isInteger(d.revision)||d.revision<1||d.revision>1000000000)throw new Error("Invalid nutrition day in backup.");
+  return {date:d.date,complete:d.complete,revision:d.revision};
+}
+function backupRows(rows,validate,idKey="id"){
+  if(!Array.isArray(rows)||rows.length>BACKUP_ROWS)throw new Error("Invalid or oversized backup record list.");
+  const seen=new Set(),out=[];
+  for(const row of rows){
+    if(!row||typeof row!=="object"||Array.isArray(row)||typeof row[idKey]!=="string"||seen.has(row[idKey]))throw new Error("Invalid or duplicate record ID in backup.");
+    const value=validate(row);
+    seen.add(row[idKey]);out.push(value);
+  }
+  return out;
+}
+function validatePrivateBackup(input,uid){
+  if(!exactKeys(input,["backupVersion","type","ownerUid","exportedAt","preferences","profile","nutritionGoals","nutritionEntries","nutritionDays","fitnessRecords"])||
+      input.type!==PRIVATE_BACKUP_TYPE||input.backupVersion!==1)
+    throw new Error("Choose a full private backup created from Settings, not a shared backup or Progress report.");
+  if(input.ownerUid!==uid)throw new Error("This backup belongs to a different Google account. Sign in as its original owner.");
+  if(typeof input.exportedAt!=="string"||!Number.isFinite(Date.parse(input.exportedAt)))throw new Error("Invalid backup date.");
+  if(input.profile!==null&&!exactKeys(input.profile,PERSONAL_FIELDS))throw new Error("Invalid profile in backup.");
+  if(input.nutritionGoals!==null&&!exactKeys(input.nutritionGoals,NUTRIENTS))throw new Error("Invalid nutrition references in backup.");
+  const entries=backupRows(input.nutritionEntries,row=>{
+    if(!exactKeys(row,["id",...LOG_FIELDS]))throw new Error("Unexpected nutrition entry fields in backup.");
+    return {id:row.id,...validateLog(row.id,row)};
+  });
+  const days=backupRows(input.nutritionDays,backupDay,"date");
+  const fitness=backupRows(input.fitnessRecords,row=>{
+    const clean=validateFitness(row.id,row);
+    if(!exactKeys(row,["id",...Object.keys(clean)]))throw new Error("Unexpected fitness record fields in backup.");
+    return {id:row.id,...clean};
+  });
+  if(entries.length+days.length+fitness.length>BACKUP_ROWS)throw new Error("Backup exceeds the supported record limit.");
+  return {backupVersion:1,type:PRIVATE_BACKUP_TYPE,ownerUid:uid,exportedAt:input.exportedAt,
+    preferences:backupPrefs(input.preferences),profile:backupProfile(input.profile),nutritionGoals:input.nutritionGoals===null?null:goalsFrom(input.nutritionGoals),
+    nutritionEntries:entries,nutritionDays:days,fitnessRecords:fitness};
+}
+function validateBackupSelection(input){
+  if(!input||!Array.isArray(input.groups)||!input.groups.length||new Set(input.groups).size!==input.groups.length||
+    !input.groups.every(k=>PRIVATE_GROUPS.includes(k)))throw new Error("Choose at least one group to restore.");
+  const from=input.from||"",to=input.to||"";
+  if((from&&!logDate(from))||(to&&!logDate(to))||(from&&to&&from>to))throw new Error("Check the optional restore date range.");
+  return {groups:input.groups,from,to};
+}
+function backupPortions(rows,plan){
+  if(!Array.isArray(rows)||rows.length>1260||!Array.isArray(plan?.days)||!plan.days.length||plan.days.length>35)throw new Error("Invalid portion backup.");
+  const seen=new Set(),members=new Set();
+  return rows.map(d=>{
+    if(!exactKeys(d,["uid","mealKey","quarters"])||typeof d.uid!=="string"||!d.uid||d.uid.length>128||d.uid.includes("/")||
+       typeof d.mealKey!=="string"||!MEAL_KEY.test(d.mealKey)||!Number.isInteger(d.quarters)||d.quarters<0||d.quarters>16)
+      throw new Error("Invalid planned portion in backup.");
+    const m=MEAL_KEY.exec(d.mealKey),day=plan.days[Number(m[1])],id=d.uid+"_"+d.mealKey;
+    if(!day||(m[2].startsWith("s")&&Number(m[3])>=day.snacks.length)||seen.has(id))throw new Error("Invalid or duplicate meal portion in backup.");
+    seen.add(id);members.add(d.uid);
+    if(members.size>2)throw new Error("Portion backup has more than two members.");
+    return {uid:d.uid,mealKey:d.mealKey,quarters:d.quarters};
+  });
+}
+function backupCounts(){return {added:0,unchanged:0,conflicts:0,reopened:0};}
+function addCounts(total,part){for(const k of Object.keys(total))total[k]+=part[k]||0;}
+function backupIdValue(row){const {id,...data}=row;return data;}
 function metaFrom(snap) {
   const d = snap.data();
   if (d.schemaVersion !== 2 || !/^[a-f0-9-]{36}$/.test(d.rotationId) ||
@@ -195,9 +285,9 @@ export async function makeCloud({ onChange, onError }) {
   let homeUnsub, weeksUnsub, prefsUnsub, activeRotation = "", phase = "loading", message = "";
   let homeServer = false, weeksServer = false, prefsServer = false, weeksLoaded = false;
   let homePending = false, weeksPending = false, prefsPending = false, inflight = 0;
-  let mutationIssue = "", setupBusy = false;
+  let mutationIssue = "", setupBusy = false, backupBusy=false, backupMessage="";
   const still = n => n === epoch;
-  function pending(){return homePending || weeksPending || prefsPending || personalSaving || portionPending || nutritionSaving || goalsSaving || fitnessSaving || inflight>0;}
+  function pending(){return homePending || weeksPending || prefsPending || personalSaving || portionPending || nutritionSaving || goalsSaving || fitnessSaving || backupBusy || inflight>0;}
   function emit(){
     let status = "Connecting";
     if (mutationIssue) status = "Sync issue";
@@ -207,7 +297,7 @@ export async function makeCloud({ onChange, onError }) {
     else if (phase === "ready") status = "Connecting · cached";
     onChange({phase,message,user:user?{uid:user.uid,email:user.email,displayName:user.displayName}:null,
       meta:phase==="ready"?meta:null,weeks:phase==="ready"?weekRows:{},prefs,status,pending:pending(),
-      setupBusy,online:navigator.onLine,mutationIssue,prefsLoaded:prefsServer||verified,
+      setupBusy,backupBusy,backupMessage,online:navigator.onLine,mutationIssue,prefsLoaded:prefsServer||verified,
       personal:verified&&personalStatus==="ready"?personal:null,
       personalStatus,personalError,personalSaving,personalExists,
       portions:phase==="ready"?portions:[],portionStatus,portionError,
@@ -263,6 +353,7 @@ export async function makeCloud({ onChange, onError }) {
     fitnessRows=[];fitnessRange=null;fitnessStatus="idle";fitnessError="";fitnessConfirmed=false;
   }
   function stop(){
+    backupBusy=false;backupMessage="";
     stopFitness();fitnessSaving=false;
     stopNutritionWindow();stopGoals();nutritionSaving=goalsSaving=false;
     stopPortions();
@@ -341,7 +432,7 @@ export async function makeCloud({ onChange, onError }) {
     emit();
   }
   async function savePersonal(input,expected){
-    assertReady();
+    assertReady();assertBackupIdle();
     if(!navigator.onLine||personalStatus!=="ready"||!personal)
       throw new Error("Connect to the internet and load your profile before saving.");
     if(personalSaving)throw new Error("Your profile is already saving.");
@@ -436,7 +527,7 @@ export async function makeCloud({ onChange, onError }) {
     listenNutritionGoals(force);emit();
   }
   function assertNutritionDate(date){
-    assertReady();
+    assertReady();assertBackupIdle();
     if(!navigator.onLine||nutritionStatus!=="ready"||!nutritionRange)throw new Error("Connect and load your private nutrition log before editing.");
     if(!logDate(date)||date<nutritionRange.from||date>nutritionRange.to)throw new Error("Open this date in your nutrition log before editing.");
     if(nutritionSaving)throw new Error("A nutrition change is already saving.");
@@ -484,7 +575,7 @@ export async function makeCloud({ onChange, onError }) {
     }finally{if(still(n)){nutritionSaving=false;emit();}}
   }
   async function saveNutritionGoals(input,expected){
-    assertReady();
+    assertReady();assertBackupIdle();
     if(!navigator.onLine||nutritionGoalsStatus!=="ready"||!nutritionGoals||goalsSaving)throw new Error("Connect and load your nutrition references before saving.");
     const clean=goalsFrom(input),base=goalsFrom(expected);
     const n=epoch,uid=user.uid,ref=nutritionGoalsRef(uid);
@@ -526,7 +617,7 @@ export async function makeCloud({ onChange, onError }) {
     emit();
   }
   async function mutateFitness(id,input,expected){
-    assertReady();
+    assertReady();assertBackupIdle();
     if(!navigator.onLine||fitnessStatus!=="ready"||!fitnessRange||fitnessSaving)
       throw new Error("Connect and load your private fitness log before editing.");
     const value=input===null?null:validateFitness(id,input),base=expected===null?null:validateFitness(id,expected);
@@ -598,6 +689,7 @@ export async function makeCloud({ onChange, onError }) {
     if(!user||!verified||phase!=="setup")throw new Error("Wait until Firebase confirms that setup is needed.");
   }
   function queueWrite(ref,data,isolated=false) {
+    assertBackupIdle();
     const n=epoch; inflight++; mutationIssue="";
     // setDoc with merge=true merges individual nested map entries; even
     // different grocery checks in the same week cannot overwrite each other.
@@ -624,18 +716,21 @@ export async function makeCloud({ onChange, onError }) {
   }
   // Online-only atomic compare-and-swap protects initialization and shared
   // plan replacements from concurrent changes. New rotations have new IDs.
-  async function writeRotation(plan,startDate,seed,expected){
+  async function writeRotation(plan,startDate,seed,expected,ownSeed=[],backupMode=false){
     if(expected===null)ensureSetup();else assertReady();
+    if(!backupMode)assertBackupIdle();
     if(!navigator.onLine)throw new Error("Reconnect before initializing or replacing the shared plan.");
     if(setupBusy)throw new Error("A plan update is already in progress.");
     const planJson=JSON.stringify(plan);
     if(new TextEncoder().encode(planJson).length>PLAN_LIMIT)throw new Error("Plan is too large for shared storage (700 KB limit).");
     const weekCount=Math.ceil(plan.days.length/7),rotationId=crypto.randomUUID();
     const uid=user.uid,n=epoch;
+    if(ownSeed.some(row=>row.uid!==uid)||ownSeed.length>200)throw new Error("Invalid owner portion seed.");
     setupBusy=true;emit();
     try{
       await runTransaction(db,async transaction=>{
         const current=await transaction.get(homeRef);
+        if(!still(n)||user?.uid!==uid)throw new Error("Your account changed.");
         if(expected===null && current.exists())throw new Error("The other user has already initialized the household. Their plan will load automatically.");
         if(expected!==null && (!current.exists()||current.data().rotationId!==expected))throw new Error("The household plan changed on another device. Review it before trying again.");
         transaction.set(homeRef,{schemaVersion:2,rotationId,startDate,weekCount,planJson,updatedAt:serverTimestamp(),updatedBy:uid});
@@ -643,11 +738,239 @@ export async function makeCloud({ onChange, onError }) {
           const source=seed?.[w]||{};
           transaction.set(weekRef(rotationId,w),{checks:keyMap(source.checks),cooked:keyMap(source.cooked)});
         }
+        for(const row of ownSeed)transaction.set(portionRef(rotationId,uid,row.mealKey),row);
       });
       return rotationId;
     }finally{
       if(still(n)){setupBusy=false;emit();}
     }
+  }
+  function assertBackupIdle(){if(backupBusy)throw new Error("Wait for the backup or restore operation to finish.");}
+  function startBackup(message){
+    assertReady();assertBackupIdle();
+    if(!navigator.onLine||pending()||setupBusy)throw new Error("Connect and wait for all changes to synchronize before using backup and recovery.");
+    const context={n:epoch,uid:user.uid,rotation:meta.rotationId};
+    backupBusy=true;backupMessage=message;emit();return context;
+  }
+  function backupAlive(ctx){
+    if(!still(ctx.n)||!verified||user?.uid!==ctx.uid||auth.currentUser?.uid!==ctx.uid)throw new Error("Your account changed. Backup or restore stopped.");
+    if(!navigator.onLine)throw new Error("Connection lost. Reconnect and retry.");
+  }
+  function backupProgress(ctx,message){backupAlive(ctx);backupMessage=message;emit();}
+  function endBackup(ctx){if(still(ctx.n)&&user?.uid===ctx.uid){backupBusy=false;backupMessage="";emit();}}
+  function confirmedBackupSnap(snap){
+    if(snap.metadata.fromCache||snap.metadata.hasPendingWrites)throw new Error("Wait for a confirmed server snapshot and retry.");
+    return snap;
+  }
+  function backupSize(value){
+    if(new TextEncoder().encode(JSON.stringify(value,null,2)).length+1>BACKUP_BYTES)
+      throw new Error("This backup is larger than the supported 50 MB file limit.");
+    return value;
+  }
+  async function exportPrivateBackup(){
+    const ctx=startBackup("Reading your complete private history from Firebase…");
+    try{
+      const uid=ctx.uid;
+      // Explicit, one-time server reads only. Never use the SDK's cached full-history results.
+      // Nutrition food writes atomically revise their day document. Read the
+      // revision set on both sides of the entry scan to catch another device
+      // changing the diary while a backup is assembled.
+      const before=confirmedBackupSnap(await getDocsFromServer(nutritionDaysRef(uid)));backupAlive(ctx);
+      const [p,profile,goals,entries,fitness]=await Promise.all([
+        getDocFromServer(memberRef(uid)),getDocFromServer(personalRef(uid)),getDocFromServer(nutritionGoalsRef(uid)),
+        getDocsFromServer(nutritionEntriesRef(uid)),getDocsFromServer(fitnessRef(uid))
+      ]);
+      backupAlive(ctx);[p,profile,goals,entries,fitness].forEach(confirmedBackupSnap);
+      const days=confirmedBackupSnap(await getDocsFromServer(nutritionDaysRef(uid)));backupAlive(ctx);
+      const revisions=snap=>Object.fromEntries(snap.docs.map(ds=>[ds.id,dayFrom(ds,ds.id)]));
+      if(!sameData(revisions(before),revisions(days)))throw new Error("Your nutrition diary changed during backup. Finish edits and export again.");
+      const value={backupVersion:1,type:PRIVATE_BACKUP_TYPE,ownerUid:uid,exportedAt:new Date().toISOString(),
+        preferences:p.exists()?backupPrefs(p.data()):null,
+        profile:profile.exists()?backupProfile(profile.data()):null,
+        nutritionGoals:goals.exists()?goalsFrom(goals.data()):null,
+        nutritionEntries:entries.docs.map(ds=>({id:ds.id,...validateLog(ds.id,ds.data())})),
+        nutritionDays:days.docs.map(ds=>dayFrom(ds,ds.id)),
+        fitnessRecords:fitness.docs.map(ds=>({id:ds.id,...validateFitness(ds.id,ds.data())}))};
+      return backupSize(validatePrivateBackup(value,uid));
+    }finally{endBackup(ctx);}
+  }
+  function inspectPrivateBackup(input){assertReady();return validatePrivateBackup(input,user.uid);}
+  // Transactions use current document state, not stale cached data. Never
+  // overwrite existing differing records. All reads precede all writes.
+  async function restoreMissingBatch(ctx,rows,refFor,readValue,writeValue){
+    backupAlive(ctx);
+    return runTransaction(db,async tx=>{
+      backupAlive(ctx);
+      const refs=rows.map(refFor),snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
+      backupAlive(ctx);
+      const result=backupCounts();
+      for(let i=0;i<rows.length;i++){
+        const row=rows[i],value=writeValue(row);
+        if(!snaps[i].exists()){tx.set(refs[i],value);result.added++;}
+        else if(sameData(readValue(snaps[i],row),readValue(null,row)))result.unchanged++;
+        else result.conflicts++;
+      }
+      return result;
+    });
+  }
+  async function restorePrivateSetting(ctx,group,value){
+    if(value===null)return backupCounts();
+    const ref=group==="preferences"?memberRef(ctx.uid):group==="profile"?personalRef(ctx.uid):nutritionGoalsRef(ctx.uid);
+    return runTransaction(db,async tx=>{
+      backupAlive(ctx);const snap=await tx.get(ref);backupAlive(ctx);const counts=backupCounts();
+      if(!snap.exists()){
+        tx.set(ref,group==="preferences"?value:group==="profile"?{schemaVersion:1,...value,updatedAt:serverTimestamp()}:{...value,updatedAt:serverTimestamp()});
+        counts.added++;return counts;
+      }
+      const remote=group==="preferences"?backupPrefs(snap.data()):group==="profile"?backupProfile(snap.data()):goalsFrom(snap.data());
+      if(sameData(remote,value))counts.unchanged++;
+      else counts.conflicts++;
+      return counts;
+    });
+  }
+  async function restoreFoodChunk(ctx,date,entries,dayBackup,wholeDay){
+    const uid=ctx.uid,dayRef=nutritionDayRef(uid,date),refs=entries.map(e=>nutritionEntryRef(uid,e.id));
+    return runTransaction(db,async tx=>{
+      backupAlive(ctx);
+      const [daySnap,...snaps]=await Promise.all([tx.get(dayRef),...refs.map(ref=>tx.get(ref))]);
+      backupAlive(ctx);
+      const counts=backupCounts(),remoteDay=dayFrom(daySnap,date);
+      for(let i=0;i<entries.length;i++){
+        const e=entries[i],value=backupIdValue(e);
+        if(!snaps[i].exists()){tx.set(refs[i],{...value,updatedAt:serverTimestamp()});counts.added++;}
+        else if(sameData(validateLog(e.id,snaps[i].data()),value))counts.unchanged++;
+        else counts.conflicts++;
+      }
+      const addedEntries=counts.added;
+      // Legitimate food writes always create/increment the daily revision.
+      // Restore a complete day only when this entire backed-up date is new.
+      // Merges reopen the day and keep existing unrelated food entries.
+      if(!daySnap.exists()&&(entries.length||dayBackup)){
+        const complete=!!(wholeDay&&dayBackup?.complete&&entries.length&&addedEntries===entries.length);
+        tx.set(dayRef,nextDay(date,remoteDay,complete));counts.added++;
+      }else if(addedEntries){
+        tx.set(dayRef,nextDay(date,remoteDay,false));if(remoteDay.complete)counts.reopened++;
+      }else if(dayBackup){
+        if(remoteDay.complete===dayBackup.complete)counts.unchanged++;else counts.conflicts++;
+      }
+      return counts;
+    });
+  }
+  async function restorePrivateBackup(input,selection){
+    assertReady();
+    const backup=validatePrivateBackup(input,user.uid),s=validateBackupSelection(selection);
+    const inside=e=>(!s.from||e.date>=s.from)&&(!s.to||e.date<=s.to);
+    const ctx=startBackup("Restoring selected private records…");
+    const groups=Object.fromEntries(s.groups.map(k=>[k,backupCounts()]));
+    let interrupted=false,message="";
+    try{
+      for(const key of ["preferences","profile","nutritionGoals"]){
+        if(!s.groups.includes(key))continue;
+        backupProgress(ctx,"Checking your "+(key==="nutritionGoals"?"nutrition references":key)+"…");
+        addCounts(groups[key],await restorePrivateSetting(ctx,key,backup[key]));
+      }
+      if(s.groups.includes("nutritionHistory")){
+        const byDate=new Map(),dayMap=new Map(backup.nutritionDays.filter(inside).map(e=>[e.date,e]));
+        for(const e of backup.nutritionEntries.filter(inside)){if(!byDate.has(e.date))byDate.set(e.date,[]);byDate.get(e.date).push(e);}
+        for(const date of dayMap.keys())if(!byDate.has(date))byDate.set(date,[]);
+        const dates=[...byDate.keys()].sort();
+        for(let i=0;i<dates.length;i++){
+          const date=dates[i],rows=byDate.get(date),count=Math.max(1,Math.ceil(rows.length/BACKUP_CHUNK));
+          backupProgress(ctx,"Restoring nutrition date "+(i+1)+" of "+dates.length+"…");
+          for(let j=0;j<count;j++){
+            const chunk=rows.slice(j*BACKUP_CHUNK,(j+1)*BACKUP_CHUNK);
+            addCounts(groups.nutritionHistory,await restoreFoodChunk(ctx,date,chunk,dayMap.get(date),count===1));
+          }
+        }
+      }
+      if(s.groups.includes("fitnessHistory")){
+        const rows=backup.fitnessRecords.filter(inside);
+        for(let i=0;i<rows.length;i+=BACKUP_CHUNK){
+          backupProgress(ctx,"Restoring fitness records "+Math.min(i+BACKUP_CHUNK,rows.length)+" of "+rows.length+"…");
+          const part=await restoreMissingBatch(ctx,rows.slice(i,i+BACKUP_CHUNK),e=>fitnessDoc(ctx.uid,e.id),
+            (snap,e)=>snap?validateFitness(e.id,snap.data()):backupIdValue(e),e=>({...backupIdValue(e),updatedAt:serverTimestamp()}));
+          addCounts(groups.fitnessHistory,part);
+        }
+      }
+      backupAlive(ctx);
+    }catch(error){interrupted=true;message=error?.message||"Restore stopped. Reconnect and retry the same backup.";}
+    finally{endBackup(ctx);}
+    return {groups,interrupted,message};
+  }
+  async function exportSharedBackup(){
+    const ctx=startBackup("Reading the current shared plan, checklists and portions…");
+    try{
+      const home=confirmedBackupSnap(await getDocFromServer(homeRef));backupAlive(ctx);
+      if(!home.exists())throw new Error("No shared plan to back up.");
+      const source=metaFrom(home),plan=JSON.parse(source.planJson),rotation=source.rotationId;
+      const [weeks,portionsSnap]=await Promise.all([getDocsFromServer(weeksRef(rotation)),getDocsFromServer(portionsRef(rotation))]);
+      [weeks,portionsSnap].forEach(confirmedBackupSnap);backupAlive(ctx);
+      const check=confirmedBackupSnap(await getDocFromServer(homeRef));backupAlive(ctx);
+      if(!check.exists()||metaFrom(check).rotationId!==rotation||metaFrom(check).planJson!==source.planJson||metaFrom(check).startDate!==source.startDate)throw new Error("The shared rotation changed during export. Reopen Settings and retry.");
+      const checks={},cooked={};
+      for(const ds of weeks.docs){
+        if(!/^[0-4]$/.test(ds.id)||Number(ds.id)>=source.weekCount)continue;
+        const d=ds.data(),key=source.startDate+"|"+ds.id;
+        checks[key]=keyMap(d.checks);cooked[key]=keyMap(d.cooked);
+      }
+      if(Object.keys(checks).length!==source.weekCount)throw new Error("Not all shared weeks are confirmed. Retry after synchronization.");
+      const rows=backupPortions(portionsSnap.docs.map(ds=>{
+        const d=ds.data();if(ds.id!==d.uid+"_"+d.mealKey)throw new Error("Invalid saved portion ID.");return d;
+      }),plan);
+      return backupSize({backupVersion:3,type:SHARED_BACKUP_TYPE,exportedAt:new Date().toISOString(),plan,
+        state:{startDate:source.startDate,checks,cooked},portions:rows});
+    }finally{endBackup(ctx);}
+  }
+  async function restorePortionChunks(ctx,rotation,plan,date,rows,counts){
+    const planJson=JSON.stringify(plan);
+    for(let i=0;i<rows.length;i+=BACKUP_CHUNK){
+      backupProgress(ctx,"Restoring your portions "+Math.min(i+BACKUP_CHUNK,rows.length)+" of "+rows.length+"…");
+      const batch=rows.slice(i,i+BACKUP_CHUNK);
+      const result=await runTransaction(db,async tx=>{
+        backupAlive(ctx);
+        const refs=batch.map(d=>portionRef(rotation,ctx.uid,d.mealKey));
+        const [home,...snaps]=await Promise.all([tx.get(homeRef),...refs.map(ref=>tx.get(ref))]);
+        backupAlive(ctx);
+        if(!home.exists()||home.data().rotationId!==rotation||home.data().startDate!==date||
+            !sameData(JSON.parse(home.data().planJson),JSON.parse(planJson)))throw new Error("The active plan or rotation changed. No further portions were restored.");
+        const part=backupCounts();
+        for(let j=0;j<batch.length;j++){
+          if(!snaps[j].exists()){tx.set(refs[j],batch[j]);part.added++;}
+          else if(sameData(snaps[j].data(),batch[j]))part.unchanged++;else part.conflicts++;
+        }
+        return part;
+      });
+      addCounts(counts,result);
+    }
+  }
+  async function restoreSharedBackup(plan,date,seed,rows){
+    assertReady();
+    if(!logDate(date))throw new Error("Invalid shared backup start date.");
+    const clean=backupPortions(rows,plan),own=clean.filter(r=>r.uid===user.uid);
+    const ctx=startBackup("Restoring the shared rotation and your portions…");
+    const counts=backupCounts();let rotation=null,interrupted=false,message="";
+    try{
+      const first=own.slice(0,200);
+      rotation=await writeRotation(plan,date,seed,ctx.rotation,first,true);
+      counts.added=first.length;backupAlive(ctx);
+      await restorePortionChunks(ctx,rotation,plan,date,own.slice(first.length),counts);
+    }catch(error){
+      if(!rotation)throw error;
+      interrupted=true;message=error?.message||"Shared rotation restored, but remaining portions were not. Retry Restore my portions.";
+    }finally{endBackup(ctx);}
+    return {rotation,counts,otherPortions:clean.length-own.length,interrupted,message};
+  }
+  async function restoreMyPortions(plan,date,rows){
+    assertReady();
+    if(!logDate(date))throw new Error("Invalid shared backup date.");
+    const clean=backupPortions(rows,plan),own=clean.filter(r=>r.uid===user.uid);
+    if(meta.startDate!==date||!sameData(JSON.parse(meta.planJson),plan))throw new Error("This backup does not match the active plan and start date. Restore the shared plan first.");
+    const ctx=startBackup("Restoring your missing planned portions…"),counts=backupCounts();
+    let interrupted=false,message="";
+    try{await restorePortionChunks(ctx,ctx.rotation,plan,date,own,counts);backupAlive(ctx);}
+    catch(error){interrupted=true;message=error?.message||"Portion restore stopped. Retry the same backup.";}
+    finally{endBackup(ctx);}
+    return {counts,otherPortions:clean.length-own.length,interrupted,message};
   }
   return {
     signIn: () => signInWithPopup(auth,provider).catch(error=>{onError(authMessage(error));}),
@@ -658,6 +981,7 @@ export async function makeCloud({ onChange, onError }) {
     retry: () => begin(auth.currentUser),
     retryPersonal: () => {assertReady(); if(!personalSaving)listenPersonal(epoch,user.uid);},
     savePersonal,
+    exportPrivateBackup,inspectPrivateBackup,restorePrivateBackup,exportSharedBackup,restoreSharedBackup,restoreMyPortions,
     watchFitness,
     mutateFitness,
     watchNutrition,

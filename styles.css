@@ -159,3 +159,14 @@
 .progress-x-axis>span:first-child{justify-self:start}
 .progress-x-axis>span:last-child{justify-self:end}
 .progress-x-axis>span:not(:first-child):not(:last-child){justify-self:center}
+
+/* Phase 6: recovery settings and memory-only restore preview */
+.backup-subsection{display:grid;gap:10px;border-top:1px solid var(--border);padding-top:13px;min-width:0}
+.backup-preview{display:grid;gap:12px;padding:13px;border:1px solid var(--border);border-radius:14px;background:var(--soft);min-width:0}
+.backup-group-list{display:grid;gap:4px}
+.backup-choice{display:flex;align-items:center;gap:10px;min-height:44px;padding:7px 2px;border-bottom:1px solid var(--border)}
+.backup-choice input{height:20px;width:20px;flex:none;accent-color:var(--accent)}
+.backup-choice .grow{display:grid;gap:2px;min-width:0}
+.backup-preview .field{min-width:0}
+.backup-result{display:grid;gap:8px;border:1px solid var(--border);border-radius:13px;padding:12px;background:var(--soft)}
+.backup-result>div{display:grid;gap:3px;overflow-wrap:anywhere}

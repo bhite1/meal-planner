@@ -965,21 +965,161 @@ function profileView(){
   '<button class="button secondary" type="button" data-action="reset-profile">Reset to saved profile</button></fieldset></form></section>'+
   '<section class="card setting-group"><h2>Shared meals</h2><p class="small muted">Your household plan, shopping, recipe scaling and cooking are shared as before. Your profile settings do not change the shared recipes or grocery quantities.</p><button class="button secondary" data-action="nav" data-value="settings">Meal planner settings</button></section></div>';
 }
+// Phase 6 recovery UI. Pending files and previews are memory-only and cleared
+// on sign-out; private backup data never enters shared imports or localStorage.
+const PRIVATE_BACKUP_TYPE="meal-planner-private-backup",SHARED_BACKUP_TYPE="meal-planner-shared-backup";
+const PRIVATE_BACKUP_GROUPS=[['preferences','Private preferences'],['profile','Personal profile'],['nutritionGoals','Nutrition references'],['nutritionHistory','Nutrition history'],['fitnessHistory','Fitness history']];
+let backupDraft=null,backupSelection=null,backupNotice='',backupResult=null,backupUiBusy=false,backupUiGeneration=0;
+function resetBackupUI(){backupDraft=backupSelection=backupResult=null;backupNotice='';backupUiBusy=false;backupUiGeneration++;}
+function backupLocked(){return !!(backupUiBusy||cloudState?.backupBusy);}
+function backupAvailable(){return sharedReady&&!!cloudState?.user?.uid&&cloudState.online!==false&&!cloudState.pending&&!cloudState.setupBusy&&!backupLocked();}
+function backupContext(){return {uid:cloudState?.user?.uid,g:backupUiGeneration};}
+function backupCurrent(ctx){return ctx.uid===cloudState?.user?.uid&&ctx.g===backupUiGeneration;}
+function backupBegin(){if(!backupAvailable())throw new Error('Connect and wait for changes to synchronize first.');backupUiBusy=true;backupNotice='';backupResult=null;render();return backupContext();}
+function backupEnd(ctx){if(backupCurrent(ctx)){backupUiBusy=false;if(active==='settings')render();}}
+function backupSetNotice(message,result=null){backupNotice=message;backupResult=result;if(active==='settings'&&sharedReady)render();else notify(message);}
+function backupCountsText(c){
+  return (c.added||0)+' added · '+(c.unchanged||0)+' already present · '+(c.conflicts||0)+' kept current'+(c.reopened?' · '+c.reopened+' day(s) reopened':'');
+}
+function backupResultView(){
+  if(!backupResult)return '';
+  if(backupResult.groups)return '<div class="backup-result" role="status">'+Object.entries(backupResult.groups).map(([key,c])=>'<div><strong>'+esc(PRIVATE_BACKUP_GROUPS.find(([k])=>k===key)?.[1]||key)+'</strong><span class="small muted">'+esc(backupCountsText(c))+'</span></div>').join('')+'</div>';
+  if(backupResult.counts)return '<div class="backup-result" role="status"><div><strong>Your planned portions</strong><span class="small muted">'+esc(backupCountsText(backupResult.counts))+'</span></div>'+(backupResult.otherPortions?'<p class="small muted">'+backupResult.otherPortions+' saved portion(s) belong to the other account. They can restore their own using the same file.</p>':'')+'</div>';
+  return '';
+}
+function backupGroupCount(key,d,s){
+  const inside=e=>(!s.from||e.date>=s.from)&&(!s.to||e.date<=s.to);
+  if(key==='nutritionHistory')return d.nutritionEntries.filter(inside).length+d.nutritionDays.filter(inside).length;
+  if(key==='fitnessHistory')return d.fitnessRecords.filter(inside).length;
+  return d[key]===null?0:1;
+}
+function backupPreviewView(){
+  if(!backupDraft||!backupSelection)return '';
+  const d=backupDraft,s=backupSelection,locked=backupLocked()?'disabled':'',valid=(!s.from||validDate(s.from))&&(!s.to||validDate(s.to))&&(!s.from||!s.to||s.from<=s.to);
+  const selected=s.groups.reduce((sum,key)=>sum+backupGroupCount(key,d,s),0);
+  return '<div class="backup-preview"><h3>Review private restore</h3><p class="small muted">Owner matches your signed-in account. Exported '+esc(new Date(d.exportedAt).toLocaleString('en-US'))+'. Select groups below. Only missing records are added; current records and conflicts are kept.</p>'+
+    '<div class="backup-group-list">'+PRIVATE_BACKUP_GROUPS.map(([key,label])=>'<label class="backup-choice"><input type="checkbox" data-backup-group="'+key+'" '+(s.groups.includes(key)?'checked':'')+' '+locked+'><span class="grow"><strong>'+esc(label)+'</strong><span class="small muted">'+backupGroupCount(key,d,s)+' saved record(s) in selection</span></span></label>').join('')+'</div>'+
+    '<div class="nutrition-form-grid"><label><span class="setting-label small">From date (optional)</span><input id="backup-from" class="field" type="date" value="'+esc(s.from)+'" '+locked+'></label><label><span class="setting-label small">Through date (optional)</span><input id="backup-to" class="field" type="date" value="'+esc(s.to)+'" '+locked+'></label></div><p class="small muted">Date filters apply to nutrition and fitness history only. Added foods reopen an existing day for review.</p>'+
+    (!valid?'<p class="small warning">Check the selected date range.</p>':'')+'<div class="nutrition-actions"><button class="button" data-action="backup-private-restore" '+(!backupAvailable()||!valid||!selected?'disabled':'')+'>Restore '+selected+' selected record(s)</button><button class="button secondary" data-action="backup-private-cancel" '+locked+'>Close preview</button></div></div>';
+}
+function recoverySettingsView(){
+  const lock=!backupAvailable()?'disabled':'',busy=backupLocked();
+  return '<section class="card setting-group" id="backup-section"><h2>Backup &amp; recovery</h2>'+
+    (busy?'<p class="notice" role="status">'+esc(cloudState?.backupMessage||'Preparing backup operation…')+'</p>':!backupAvailable()?'<p class="small muted">Connect and wait for pending changes to synchronize to use recovery.</p>':'')+
+    (backupNotice?'<p class="notice" role="status">'+esc(backupNotice)+'</p>':'')+backupResultView()+
+    '<div class="backup-subsection"><h3>Shared meal plan</h3><p class="small muted">The new shared backup includes your plan, start date, shopping and cooking checks, and both members’ planned portions. It never includes private profile, nutrition or fitness data.</p>'+
+    '<button class="button secondary" data-action="export-plan" '+(busy?'disabled':'')+'>Export meal plan JSON</button><button class="button secondary" data-action="export-backup" '+lock+'>Export shared backup</button>'+
+    (!busy&&!backupAvailable()?'<button class="button secondary" data-action="export-cached-backup">Export cached plan &amp; checks (legacy)</button><p class="small muted">Cached backup may be stale and does not include planned portions.</p>':'')+
+    '<button class="button secondary" data-action="import" '+lock+'>Import meal plan or shared backup</button><input id="import-input" type="file" accept=".json,application/json" hidden>'+
+    '<button class="button secondary" data-action="backup-portions-file" '+lock+'>Restore my portions only</button><input id="backup-portions-input" type="file" accept=".json,application/json" hidden>'+
+    '<p class="small muted">Importing a shared backup creates a new rotation, restoring the signed-in member’s portions. The other member signs in and uses Restore my portions only with the same file; existing portions are kept. Older plan and backup files still work.</p>'+
+    '</div><div class="backup-subsection"><h3>My private backup</h3><p class="small muted">Export your entire saved profile, preferences, nutrition references, nutrition diary and fitness history. Download only to a trusted device; the JSON contains unencrypted personal data. Restores are limited to the original Google account.</p>'+
+    '<button class="button secondary" data-action="backup-private-export" '+lock+'>Export full private backup</button>'+
+    '<button class="button secondary" data-action="backup-private-file" '+lock+'>Choose private backup to restore</button><input id="backup-private-input" type="file" accept=".json,application/json" hidden>'+
+    backupPreviewView()+'</div>'+
+    '<button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
+    (legacyAvailable?'<div class="legacy-note"><h3>Previous local version</h3><p class="small muted">Your previous local data is preserved. Export it any time; it will not overwrite shared data unless you import it deliberately.</p><button class="button secondary" data-action="export-legacy" '+(busy?'disabled':'')+'>Export previous device backup</button></div>':'')+'</section>';
+}
+async function downloadBackup(kind){
+  if(!backupAvailable())return notify('Connect and wait for changes to synchronize first.');
+  if(kind==='private'&&!confirm('Download your full private history as an unencrypted JSON file? Save it only on a trusted device. This may take a moment.'))return;
+  const ctx=backupBegin();
+  try{
+    const data=kind==='private'?await cloud.exportPrivateBackup():await cloud.exportSharedBackup();
+    if(!backupCurrent(ctx))return;
+    if(kind==='private'&&data.ownerUid!==ctx.uid)throw new Error('Your account changed. No file was downloaded.');
+    if(kind==='shared')validatePlan(data.plan);
+    const file='meal-planner-'+(kind==='private'?'private':'shared')+'-backup-'+ymd(new Date())+'.json';
+    download(file,data);backupSetNotice(kind==='private'?'Full private backup downloaded. Keep the file private.':'Shared backup downloaded, including both members’ saved planned portions.');
+  }catch(e){if(backupCurrent(ctx))backupSetNotice('Backup failed: '+(e?.message||'Could not read confirmed data. Reconnect and retry.'));}
+  finally{backupEnd(ctx);}
+}
+async function openPrivateBackup(file){
+  if(!file||!backupAvailable())return;
+  const ctx=backupBegin();backupDraft=backupSelection=null;
+  try{
+    if(file.size>50*1024*1024)throw new Error('Private backup is larger than 50 MB.');
+    const raw=JSON.parse(await file.text());if(!backupCurrent(ctx))return;
+    const checked=cloud.inspectPrivateBackup(raw);
+    if(!backupCurrent(ctx)||checked.ownerUid!==ctx.uid)return;
+    backupDraft=checked;backupSelection={groups:PRIVATE_BACKUP_GROUPS.map(([key])=>key),from:'',to:''};
+    backupSetNotice('Backup validated. No records have been changed.');
+  }catch(e){if(backupCurrent(ctx))backupSetNotice('Private backup not opened: '+(e?.message||'Invalid backup file.'));}
+  finally{backupEnd(ctx);const i=$('backup-private-input');if(i)i.value='';}
+}
+async function restorePrivateSelection(){
+  if(!backupAvailable()||!backupDraft||!backupSelection)return;
+  if(!backupSelection.groups.length||!backupSelection.groups.some(key=>backupGroupCount(key,backupDraft,backupSelection)))return;
+  if(!confirm('Restore missing records from the selected private backup? Existing records will not be overwritten or deleted. Restored food entries can reopen existing completed days.'))return;
+  const ctx=backupBegin(),data=backupDraft,selection={...backupSelection,groups:[...backupSelection.groups]};
+  try{
+    const result=await cloud.restorePrivateBackup(data,selection);
+    if(!backupCurrent(ctx))return;
+    backupSetNotice(result.interrupted?'Restore stopped: '+result.message+' Committed changes remain safe; retry the same file to continue.':'Private restore complete. Existing records and conflicting values were kept.',result);
+    if(!result.interrupted)backupDraft=backupSelection=null;
+  }catch(e){if(backupCurrent(ctx))backupSetNotice('Restore failed: '+(e?.message||'Could not restore records.'));}
+  finally{backupEnd(ctx);}
+}
+function sharedBackupV3(raw){
+  if(!raw||raw.type!==SHARED_BACKUP_TYPE||raw.backupVersion!==3||!raw.state||!validDate(raw.state.startDate)||!Array.isArray(raw.portions))throw new Error('Choose a Version 2.7 shared backup with saved portions.');
+  const next=validatePlan(raw.plan);
+  const keys=new Set(next.days.flatMap((d,i)=>mealEntries(d,i).map(m=>m.key))),seen=new Set(),members=new Set();
+  if(raw.portions.length>1260)throw new Error('Too many portion records.');
+  for(const p of raw.portions){
+    if(!p||Object.keys(p).length!==3||typeof p.uid!=='string'||!p.uid||p.uid.length>128||p.uid.includes('/')||!keys.has(p.mealKey)||!Number.isInteger(p.quarters)||p.quarters<0||p.quarters>16)throw new Error('Invalid planned portion in backup.');
+    const id=p.uid+'_'+p.mealKey;if(seen.has(id))throw new Error('Duplicate planned portion in backup.');
+    seen.add(id);members.add(p.uid);
+    if(members.size>2)throw new Error('More than two members in backup.');
+  }
+  return {next,nextState:cleanState(raw.state),rows:raw.portions};
+}
+async function restoreSharedFile(file,mode='shared'){
+  if(!file||!backupAvailable())return;
+  const ctx=backupBegin();let fullAttempted=false;
+  try{
+    if(file.size>3000000)throw new Error('Shared JSON file is larger than 3 MB.');
+    const raw=JSON.parse(await file.text());if(!backupCurrent(ctx))return;
+    if(raw?.type===PRIVATE_BACKUP_TYPE||raw?.type==='personal-period-report')throw new Error('Private backups and period reports cannot be imported as shared meal plans.');
+    const isV3=raw?.type===SHARED_BACKUP_TYPE||raw?.backupVersion===3;
+    if(mode==='portions'||isV3){
+      const {next,nextState,rows}=sharedBackupV3(raw),own=rows.filter(p=>p.uid===ctx.uid).length;
+      if(mode==='portions'){
+        if(!confirm('Restore '+own+' saved portions for your account only? Existing portion selections, shared plan and checkmarks will be kept.'))return;
+        const result=await cloud.restoreMyPortions(next,nextState.startDate,rows);
+        if(!backupCurrent(ctx))return;
+        backupSetNotice(result.interrupted?'Portion restore stopped: '+result.message+' Retry the same file.':'Your portions were checked and missing selections restored. Existing selections were kept.',result);
+      }else{
+        if(!confirm('Replace the shared plan for both users, restore its start date and checkmarks, and seed '+own+' saved portions for your account? The other member must restore their own portions separately. Current rotation progress will be replaced.'))return;
+        fullAttempted=true;const result=await cloud.restoreSharedBackup(next,nextState.startDate,seedWeeks(next,nextState),rows);
+        if(!backupCurrent(ctx))return;
+        backupSetNotice(result.interrupted?'Shared plan restored, but portion restore stopped: '+result.message+' Use Restore my portions only with the same file.':'Shared plan and your planned portions restored. The other member can restore their own with the same file.',result);
+      }
+    }else{
+      const isBackup=raw?.backupVersion===1||raw?.backupVersion===2;
+      const next=validatePlan(isBackup?raw.plan:raw);
+      const nextState=isBackup?cleanState(raw.state):{...state,checks:{},cooked:{}};
+      if(!confirm('Replace the shared plan for both users? '+(isBackup?'The backup restores its start date and shared checkmarks; planned portions reset.':'Current shopping, cooking progress and planned portions will be cleared.')))return;
+      // Older imports retain the existing behavior and storage format.
+      await cloud.replace(next,nextState.startDate,isBackup?seedWeeks(next,nextState):{});
+      if(backupCurrent(ctx))backupSetNotice('Shared plan updated. Both devices will receive it.');
+    }
+  }catch(e){if(backupCurrent(ctx))backupSetNotice('Import failed: '+(e?.message||'Invalid shared backup.')+(fullAttempted?' Check the active rotation before retrying. If the plan was restored, use Restore my portions only.':''));}
+  finally{backupEnd(ctx);for(const id of ['import-input','backup-portions-input']){const input=$(id);if(input)input.value='';}}
+}
 function settingsView(){
   const u=cloudState?.user;
   const online=cloudState?.online!==false;
-  const busy=cloudState?.setupBusy;
+  const busy=cloudState?.setupBusy||backupLocked();
   const lock=(!online||busy)?'disabled':'';
   return heading('Settings','Shared meal plan and your preferences')+
     '<div class="stack"><section class="card setting-group"><div class="row between"><div class="grow"><h2>Google account</h2><p class="small muted account-email">'+esc(u?.email||'')+'</p></div><span class="pill" id="settings-sync">'+esc(cloudState?.status||'Connecting')+'</span></div><p class="small muted">Both authorized accounts share shopping, cooking and plan data. Only you can read or change your personal preferences.</p><button class="button secondary" data-action="nav" data-value="profile">My profile</button><button class="button secondary" data-action="sign-out">Sign out</button></section>'+
     '<section class="card setting-group"><h2>Meal rotation</h2><label><span class="setting-label">Shared start date</span><input id="start-date" type="date" class="field" value="'+esc(state.startDate)+'" '+lock+'></label><p class="small muted">Choose a Sunday to align the original cooking days. Changing the date starts a new rotation for both users and clears progress. Plan changes require internet access.</p><button class="button" data-action="save-date" '+lock+'>Save shared start date</button></section>'+
-    '<section class="card setting-group"><h2>Your preferences</h2><label><span class="setting-label">Your daily calorie target</span><select class="field" id="target-select">'+[1900,1950,2000,2050,2100].map(n=>'<option value="'+n+'" '+(n===state.dailyTarget?'selected':'')+'>'+format(n)+' calories</option>').join('')+'</select></label><p class="small muted">Your selected target is a display preference. It does not change portion sizes or grocery quantities.</p>'+plan.preferences.map(x=>'<p>✓ '+esc(x)+'</p>').join('')+'<p class="small muted">Check labels on packaged foods.</p></section>'+
-    '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan. Portion selections belong to the current rotation and reset to one each when a plan or backup is imported. Private nutrition and fitness logs are not part of shared backups and are not changed by a plan import.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
-    (legacyAvailable?'<div class="legacy-note"><h3>Previous local version</h3><p class="small muted">The old device data has been preserved. Export it any time; it will not overwrite shared data unless you import it deliberately.</p><button class="button secondary" data-action="export-legacy">Export previous device backup</button></div>':'')+'</section>'+
+    '<section class="card setting-group"><h2>Your preferences</h2><label><span class="setting-label">Your daily calorie target</span><select class="field" id="target-select" '+(busy?'disabled':'')+'>'+[1900,1950,2000,2050,2100].map(n=>'<option value="'+n+'" '+(n===state.dailyTarget?'selected':'')+'>'+format(n)+' calories</option>').join('')+'</select></label><p class="small muted">Your selected target is a display preference. It does not change portion sizes or grocery quantities.</p>'+plan.preferences.map(x=>'<p>✓ '+esc(x)+'</p>').join('')+'<p class="small muted">Check labels on packaged foods.</p></section>'+
+    recoverySettingsView()+
     '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile, nutrition and fitness documents. Use only a trusted personal device. Profile, nutrition and fitness edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
 }
 function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,nutrition:nutritionView,fitness:fitnessView,progress:progressView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',nutrition:'My nutrition',fitness:'My fitness',progress:'My progress',profile:'My profile',settings:'Settings'}[active]);}
-function switchTo(tab){if(tab==='progress'&&progressBusy()){notify('Wait for your private log to finish saving.');return;}active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}if(tab==='nutrition')watchNutritionDate();if(tab==='fitness')watchFitnessDate();if(tab==='progress')watchProgressDate();render();statusDraw();window.scrollTo(0,0)}
+function switchTo(tab){if(backupLocked()&&tab!=='settings'){notify('Wait for backup or recovery to finish.');return;}if(tab==='progress'&&progressBusy()){notify('Wait for your private log to finish saving.');return;}active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}if(tab==='nutrition')watchNutritionDate();if(tab==='fitness')watchFitnessDate();if(tab==='progress')watchProgressDate();render();statusDraw();window.scrollTo(0,0)}
 function showRecipe(id,batchKey=''){
   openRecipe=id;openBatchKey=batchKey;
   scaledServings=batchKey?portionPlan().jobs.get(batchKey).servings:recipe(id).servings;
@@ -1025,18 +1165,7 @@ function exportLegacy(){
   download('meal-planner-v1-backup.json',{backupVersion:1,plan:legacy.plan,state:legacy.state});
   notify('Previous device backup exported.');
 }
-async function importFile(file){
-  if(!file||!sharedReady)return;
-  try{
-    if(file.size>3000000)throw new Error('JSON file is larger than 3 MB.');
-    const raw=JSON.parse(await file.text()),isBackup=raw?.backupVersion===1||raw?.backupVersion===2;
-    const next=validatePlan(isBackup?raw.plan:raw);
-    const nextState=isBackup?cleanState(raw.state):{...state,checks:{},cooked:{}};
-    if(!confirm('Replace the shared plan for both users? '+(isBackup?'The backup restores its start date and shared checkmarks; planned portions reset.':'Current shopping, cooking progress and planned portions will be cleared.')))return;
-    await cloud.replace(next,nextState.startDate,isBackup?seedWeeks(next,nextState):{});
-    notify('Shared plan updated. Both devices will receive it.');
-  }catch(e){notify('Import failed: '+e.message)}finally{const i=$('import-input');if(i)i.value=''}
-}
+async function importFile(file){return restoreSharedFile(file,'shared');}
 async function copyList(remainingOnly=false){const checked=state.checks[state.startDate+'|'+week]||{},items=quantitiesForWeek().filter(x=>!remainingOnly||!checked[x.id]);if(!items.length){notify('No remaining groceries.');return;}let text='Week '+(week+1)+' shopping list'+(remainingOnly?' (remaining)':'')+'\n'+items.map(x=>(remainingOnly?'':checked[x.id]?'[x] ':'[ ] ')+x.name+' — '+prettyQty(x.qty,x.unit)).join('\n');try{await navigator.clipboard.writeText(text);notify('Shopping list copied.')}catch(e){const t=document.createElement('textarea');t.value=text;t.style.position='fixed';t.style.opacity='0';document.body.append(t);t.select();try{if(!document.execCommand('copy'))throw new Error('copy failed');notify('Shopping list copied.')}catch(e){notify('Copy unavailable. Use the shopping list on screen.')}t.remove()}}
 function statusDraw(){
   const p=$('sync-status'),s=cloudState?.status||'Connecting';
@@ -1072,6 +1201,7 @@ function receiveCloud(next){
   if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetNutritionUI();
   if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetFitnessUI();
   if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetProgressUI();
+  if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetBackupUI();
   if(next.phase!=='ready'){
     if(DIALOG.open)DIALOG.close();
     sharedReady=false;plan=null;recipes=new Map();rotationId='';portionMemo=null;portionFingerprint='';dataFingerprint='';prefsFingerprint='';signedInUid='';state={...DEFAULTS,checks:{},cooked:{}};
@@ -1088,7 +1218,7 @@ function receiveCloud(next){
       setPlan(p);rotationId=next.meta.rotationId;signedInUid=next.user?.uid||'';
       state={...DEFAULTS,startDate:next.meta.startDate,checks:{},cooked:{}};
       selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7);
-      active=['profile','nutrition','fitness','progress'].includes(active)&&signedInUid===previous?.user?.uid?active:'today';sharedReady=true;uiError='';
+      active=(['profile','nutrition','fitness','progress'].includes(active)||(active==='settings'&&backupLocked()))&&signedInUid===previous?.user?.uid?active:'today';sharedReady=true;uiError='';
     }
     const data=JSON.stringify(next.weeks),pref=JSON.stringify(next.prefs),portion=JSON.stringify(next.portions||[]);
     let changed=isNew;
@@ -1114,7 +1244,7 @@ function receiveCloud(next){
       state.hideChecked=next.prefs.hideChecked;prefsFingerprint=pref;
       if(['shop','today','settings'].includes(active))changed=true;
     }
-    if(previous?.online!==next.online||previous?.setupBusy!==next.setupBusy){
+    if(previous?.online!==next.online||previous?.setupBusy!==next.setupBusy||previous?.pending!==next.pending||previous?.backupBusy!==next.backupBusy||previous?.backupMessage!==next.backupMessage){
       if(active==='settings')changed=true;
     }
     if(active==='profile'&&(previous?.online!==next.online||
@@ -1152,6 +1282,7 @@ async function seed(useLegacy){
 document.addEventListener('click',async(e)=>{
   const el=e.target.closest('[data-action]');if(!el||el.disabled)return;const a=el.dataset.action,v=el.dataset.value;
   try{
+    if(backupLocked()&&!['reload'].includes(a)){notify('Wait for backup or recovery to finish.');return;}
     switch(a){
       case 'sign-in':uiError='';el.disabled=true;el.textContent='Opening Google…';await cloud?.signIn();if(cloudState?.phase==='signedOut')renderGate();return;
       case 'sign-out':uiError='';await cloud?.signOut();return;
@@ -1252,7 +1383,13 @@ document.addEventListener('click',async(e)=>{
         }break;
       }
       case 'export-plan':download('meal-plan.json',plan);notify('Meal plan exported.');break;
-      case 'export-backup':download('meal-planner-backup.json',sharedBackup());notify('Shared backup exported.');break;
+      case 'export-backup':await downloadBackup('shared');break;
+      case 'export-cached-backup':if(confirm('Download the currently displayed cached plan and checks? This legacy backup may be stale and does not include planned portions.')){download('meal-planner-cached-backup.json',sharedBackup());notify('Cached plan and checks exported.');}break;
+      case 'backup-private-export':await downloadBackup('private');break;
+      case 'backup-private-file':$('backup-private-input').click();break;
+      case 'backup-portions-file':$('backup-portions-input').click();break;
+      case 'backup-private-restore':await restorePrivateSelection();break;
+      case 'backup-private-cancel':backupDraft=backupSelection=null;backupNotice='';backupResult=null;render();break;
       case 'import':$('import-input').click();break;
       case 'restore-default':if(confirm('Restore the original four-week plan and clear shared checkmarks and planned portions for both users?')){await cloud.replace(bundled,state.startDate,{});notify('Original shared plan restored.');}break;
     }
@@ -1262,7 +1399,12 @@ document.addEventListener('change',e=>{
   if(e.target.id==='trust-device'){const b=$('google-login');if(b)b.disabled=!e.target.checked;return;}
   if(!sharedReady)return;
   try{
-    if(e.target.id==='progress-date')changeProgressDate(e.target.value);
+    if(backupLocked())return;
+    if(e.target.id==='backup-private-input'){openPrivateBackup(e.target.files[0]);}
+    else if(e.target.id==='backup-portions-input'){restoreSharedFile(e.target.files[0],'portions');}
+    else if(e.target.id==='backup-from'||e.target.id==='backup-to'){if(backupSelection){backupSelection[e.target.id==='backup-from'?'from':'to']=e.target.value;render();}}
+    else if(e.target.matches?.('[data-backup-group]')){if(backupSelection){const key=e.target.dataset.backupGroup;if(PRIVATE_BACKUP_GROUPS.some(([k])=>k===key)){backupSelection.groups=backupSelection.groups.filter(k=>k!==key);if(e.target.checked)backupSelection.groups.push(key);render();}}}
+    else if(e.target.id==='progress-date')changeProgressDate(e.target.value);
     else if(e.target.id==='progress-trend'){if(PROGRESS_TRENDS.some(([key])=>key===e.target.value)){progressTrend=e.target.value;render();}}
     else if(e.target.id==='progress-exercise'){progressExercise=e.target.value;render();}
     else if(e.target.id==='fitness-date')changeFitnessDate(e.target.value);
@@ -1362,7 +1504,7 @@ async function primeWorker(){
       if(!worker)return Promise.resolve(false);
       return new Promise(resolve=>{
         const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false)},250);
-        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.6.0')};
+        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.7.0')};
         try{worker.postMessage('GET_VERSION',[channel.port2])}catch{clearTimeout(timer);resolve(false)}
       });
     }
@@ -1388,7 +1530,7 @@ async function primeWorker(){
     let localPlan=bundled;
     if(oldPlan){try{localPlan=validatePlan(oldPlan)}catch{notify('The previous imported plan was invalid. The original is available.');}}
     if(legacyAvailable)legacy={plan:localPlan,state:cleanState(oldState)};
-    const {makeCloud}=await import('./firebase-sync.js?v=2.6.0');
+    const {makeCloud}=await import('./firebase-sync.js?v=2.7.0');
     cloud=await makeCloud({onChange:receiveCloud,onError:msg=>{uiError=msg;notify(msg);if(!sharedReady)renderGate();}});
   }catch(e){
     cloudState={phase:'error',message:'Could not load Firebase or the app files. Check your connection and reload. '+e.message};renderGate();
