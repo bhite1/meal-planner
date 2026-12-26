@@ -24,3 +24,13 @@
 @media(prefers-color-scheme:dark){.safeway-link{color:#ff9fa6;border-color:#875258}.safeway-link:hover{background:#ff9fa610}}
 @media(max-width:420px){.shop-row{gap:8px}.shop-row>.shop-item{gap:8px}.safeway-link{padding:8px 9px;font-size:12px}.shop-tools .text-button{font-size:12px;padding-left:3px;padding-right:3px}}
 @media print{.safeway-link,.shop-tools,.safeway-intro{display:none!important}}
+
+/* Phase 1 personal profiles, using the original planner theme. */
+.profile-account{display:flex;align-items:center;gap:13px}
+.profile-avatar{width:52px;height:52px;flex:none;display:grid;place-items:center;border-radius:17px;background:var(--accent2);color:var(--accent);font-weight:800;font-size:24px}
+.profile-form fieldset{display:grid;gap:14px;min-width:0;border:0;margin:0;padding:0}
+.profile-form textarea{display:block;min-height:82px;resize:vertical;font:inherit}
+.profile-form fieldset:disabled .field{opacity:.7}
+.profile-form .button{width:100%}
+.profile-form textarea:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media(max-width:370px){.bottom-nav{gap:1px;padding-left:4px;padding-right:4px}.nav-btn{font-size:10px;padding-left:1px;padding-right:1px}.nav-btn svg{width:21px;height:21px}}

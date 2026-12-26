@@ -1,25 +1,60 @@
-# Meal Planner · Version 2.1
+# Meal Planner · Version 2.2 (Phase 1)
 
 The existing four-week meal planner, upgraded with Firebase Authentication (Google sign-in), Cloud Firestore shared storage, and persistent offline caching.
 
 **Live URL:** https://bhite1.github.io/meal-planner/
 
-## Updating an existing version 2 installation
+## Version 2.2 — Phase 1: personal profiles
 
-Version 2.1 adds Safeway product-search links and a **Copy remaining** option to the weekly Shop screen. There are no new API keys, Firebase permissions, storage fields or rules changes. Existing sign-in, household plans, checkmarks and offline synchronization remain unchanged.
+This upgrade adds **Profile** to the existing navigation. Each verified Google account can save its own preferred name, measurement units, dietary preferences, personal fitness goals, and optional workout-template selection. An existing private calorie display target and the hide-checked preference remain unchanged. There is no automatic profile creation or import of anyone's personal information.
 
-Download the version 2.1 ZIP to Files, upload it to the root of your existing GitHub Codespace, and run the commands below. Back up any uncommitted edits first.
+The spreadsheet and nutrition document are templates, not runtime data sources. Either account can independently choose the starter template; it is only a saved choice in this phase. Actual workout and nutrition logging will come in later phases. No source spreadsheet, document, allowlist or personal plan has been included in the public web bundle.
+
+### Upgrade from v2.1 (existing working Firebase installation)
+
+1. Open Firebase Console → your existing project → Firestore Database → Rules.
+2. Keep a private backup of the current rules. Review the separately supplied **firestore-phase1.rules.txt**, then paste the entire file into Rules and publish. The update preserves the current shared plan, rotation, checklist and preference permissions; it adds exactly one UID-scoped profile path.
+3. Upload the **meal-planner-v2.2-phase1.zip** to the existing GitHub Codespace repository root. Do not upload the private rules file or source templates to the public repo. Back up any uncommitted changes first.
+4. Run these commands:
 
 ```bash
 git status
-unzip -o meal-planner-v2.1.zip app.js styles.css index.html sw.js README.md
-rm meal-planner-v2.1.zip
-git add app.js styles.css index.html sw.js README.md
-git commit -m "Version 2.1: Safeway shopping links"
+unzip -o meal-planner-v2.2-phase1.zip
+rm meal-planner-v2.2-phase1.zip
+git add app.js firebase-sync.js index.html styles.css sw.js README.md
+git commit -m "Version 2.2: private personal profiles"
 git push origin main
 ```
 
-Wait for the GitHub Pages deployment, then reopen or reload the planner online. Close and reopen an installed home-screen app if the previous version remains cached. Do not clear website data or reset Firestore.
+5. Wait for GitHub Pages to deploy and reload the PWA online. If the old version appears, close and reopen the home-screen app. Do not reset the meal rotation, clear Firestore or delete cached site data.
+6. On each account, tap **Profile**, confirm the Google account shown, and save personal preferences. The personal profile path is independent of meal rotation and survives replacing the shared plan.
+
+### What stays unchanged
+
+- The shared household/rotation Firestore schema (v2) and all existing data.
+- Today, Plan, Shop (including Safeway links and copy remaining/all), Cook, Recipes, Settings, migration, import/export and per-item offline sync.
+- Existing UID-owned preference fields (`dailyTarget`, `hideChecked`) and default plan, configuration and assets.
+- The public static app remains build-free.
+
+### Privacy and verification
+
+- The profile lives at `households/meal-planner/members/{uid}/personal/profile`. Its fields have a bounded, explicit schema and server timestamp. Only the owner, authenticated through the existing verified Google allowlist, can get/create/update that exact document; listing, deletion and not-yet-implemented collections remain denied.
+- Publishing the new rules before the new app is backward compatible. If profile rules have not been published, the profile shows an isolated error and the shared planner remains usable.
+- A new auth session requires online server confirmation before showing personal-profile data. Edits use online transactions and reject concurrent profile changes rather than overwriting them. The trusted-device Firestore cache may still retain profile documents in browser storage: only use it on personal trusted devices. Sign-out hides application data, not the underlying device cache. For shared/retired devices, after synchronization sign out and clear the site's browser data.
+- No data is copied to a shared plan, shared backups or another UID on saving profiles.
+
+After publishing, test both Google accounts:
+
+1. Verify the same existing meal rotation, grocery checks and cooked batches remain visible.
+2. Save different names and units under each account and reload; verify independence.
+3. Change a grocery/cooking check in one account and confirm it appears in the other. Change the existing personal display target and confirm it stays private.
+4. Select the same generic starter template under both accounts, if desired. No workout logs or personal starting values will be created yet.
+5. In a trusted browser, switch accounts and verify the other profile never appears. Test offline navigation and checklist sync as before; profile saving requires connectivity.
+6. In Firebase's Rules Playground (or using a Firestore emulator), simulate unauthenticated, non-allowlisted, and cross-UID reads/writes to the personal profile path; expect denial. Verify owner read/write with all valid fields and the server timestamp, and reject extra fields and future log paths.
+
+Local regression tests exercise the app's UI logic and mock Firebase flows; they do not replace a real rules-emulator or post-deployment two-account check.
+
+## Previous feature: shopping links (v2.1)
 
 ### Shop with Safeway
 
@@ -30,7 +65,7 @@ Wait for the GitHub Pages deployment, then reopen or reload the planner online. 
 - The links use the ingredient name only, with clearer shopping terms for some default ingredients. They also work for imported plans. A search is not an assurance that a product is dairy-free; review product labels. Searches require internet access, while planner checklists retain their existing offline behavior.
 - No Safeway passwords, cookies, tokens, household identifiers or API credentials are sent by the planner. Only the selected search term is in the URL opened on your tap.
 
-The setup instructions below are retained for a fresh version 2 installation; skip them if your existing Firebase-enabled planner is already working.
+The setup instructions below are historical version 2 installation notes. Skip them if your existing Firebase-enabled planner is working; use the v2.2 upgrade instructions above.
 
 ## Before deploying
 

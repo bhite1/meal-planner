@@ -5,7 +5,9 @@ const KEY='meal-planner.state.v1', customKey='meal-planner.plan.v1';
 const DEFAULTS={startDate:'',checks:{},cooked:{},hideChecked:false,dailyTarget:2000};
 let state={...DEFAULTS},plan,recipes=new Map(),active='today',selectedDay=0,week=0,recipeFilter='main',search='',openRecipe='',scaledServings=1,toastTimer;
 let cloud=null,cloudState=null,sharedReady=false,rotationId='',dataFingerprint='',prefsFingerprint='',legacy=null,legacyAvailable=false,bundled=null,uiError='',signedInUid='';
+let profileDraft=null,profileBase=null,profileNotice='';
 const icons={
+  profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   today:'<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
   plan:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2M8 17h2"/>',
   shop:'<path d="M3 4h2l3 12h11l2-9H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>',
@@ -72,7 +74,7 @@ function dailyCal(d){return [d.breakfast,d.lunch,d.dinner,...d.snacks].reduce((a
 function weekDays(){return plan.days.slice(week*7,week*7+7)}
 function weekRange(){return dateLabel(dateOf(week*7),{month:'short',day:'numeric'})+' – '+dateLabel(dateOf(Math.min(week*7+6,plan.days.length-1)),{month:'short',day:'numeric'})}
 function weekTabs(){return '<div class="week-tabs" style="grid-template-columns:repeat('+Math.ceil(plan.days.length/7)+',minmax(0,1fr))" aria-label="Choose week">'+Array.from({length:Math.ceil(plan.days.length/7)},(_,i)=>'<button data-action="week" data-value="'+i+'" class="'+(week===i?'active':'')+'" aria-pressed="'+(week===i)+'">Week '+(i+1)+'</button>').join('')+'</div>'}
-function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
+function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
 function heading(title,sub,action=''){return '<div class="page-heading"><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="muted small">'+esc(sub)+'</p>':'')+'</div>'+action+'</div>'}
 function dateNav(){let t=dayIndexToday();return '<div class="day-nav"><button class="icon-button" data-action="prev" aria-label="Previous day" '+(selectedDay===0?'disabled':'')+'>'+svg('previous')+'</button><div class="date">'+esc(dateLabel(dateOf(selectedDay),{weekday:'long',month:'short',day:'numeric'}))+'<br><span class="small muted">Week '+(Math.floor(selectedDay/7)+1)+' · Day '+(selectedDay+1)+(selectedDay===t?' · Today':'')+'</span></div><button class="icon-button" data-action="next" aria-label="Next day" '+(selectedDay===plan.days.length-1?'disabled':'')+'>'+svg('next')+'</button></div>'}
 function mealRow(id,label){let r=recipe(id);return '<button class="meal-row" data-action="recipe" data-value="'+esc(id)+'"><div class="emoji" aria-hidden="true">'+esc(r.emoji)+'</div><div class="grow"><span class="label">'+esc(label)+'</span><strong>'+esc(r.name)+'</strong></div><div class="cals">'+format(r.calories)+'<br><span class="small muted">cal</span></div><span class="chev" aria-hidden="true">›</span></button>'}
@@ -152,20 +154,51 @@ function cookView(){const jobs=weekDays().flatMap((d,i)=>d.cook.map((id,index)=>
 function recipeTiles(){const filtered=plan.recipes.filter(r=>(recipeFilter==='all'||r.kind===recipeFilter)&&[r.name,r.tag,...r.ingredients.map(i=>plan.items[i.item].name)].join(' ').toLowerCase().includes(search.toLowerCase()));return filtered.length?'<div class="grid-2">'+filtered.map(r=>'<button class="card recipe-tile" data-action="recipe" data-value="'+esc(r.id)+'"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><span class="small muted">'+esc(r.tag)+'</span><strong>'+esc(r.name)+'</strong><div class="small muted">'+r.minutes+' min · '+r.calories+' cal</div></button>').join('')+'</div>':'<div class="card empty">No recipes match your search.</div>'}
 function recipesView(){return heading('Recipes',plan.recipes.filter(r=>r.kind==='main').length+' batch meals, plus breakfast and snacks')+'<input class="search" id="recipe-search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes" value="'+esc(search)+'"><div class="filter-row" aria-label="Recipe categories">'+[['main','Batch meals'],['breakfast','Breakfast'],['snack','Snacks'],['all','All']].map(([v,l])=>'<button data-action="filter" data-value="'+v+'" class="'+(recipeFilter===v?'active':'')+'" aria-pressed="'+(recipeFilter===v)+'">'+l+'</button>').join('')+'</div><div id="recipe-results">'+recipeTiles()+'</div>'}
 function cookKey(day,id,index){return 'd'+day+'-'+index+'-'+id}
+function readProfileForm(){
+  return {displayName:$('profile-name').value,units:$('profile-units').value,
+    dietaryPreferences:$('profile-food').value,fitnessGoals:$('profile-goals').value,
+    templateId:$('profile-template').value};
+}
+function resetProfileForm(){profileDraft=profileBase=null;profileNotice='';}
+function profileView(){
+  const account=cloudState?.user, saved=cloudState?.personal, status=cloudState?.personalStatus;
+  const online=cloudState?.online!==false, busy=cloudState?.personalSaving===true;
+  const accountCard='<section class="card profile-account"><div class="profile-avatar" aria-hidden="true">'+esc((account?.displayName||account?.email||'?').charAt(0).toUpperCase())+'</div><div class="grow"><h2>'+esc(saved?.displayName||account?.displayName||'Your Google account')+'</h2><p class="small muted account-email">'+esc(account?.email||'')+'</p><p class="small muted">Private to your signed-in account</p></div></section>';
+  const head=heading('My profile','Personal settings')+'<div class="stack">'+accountCard;
+  if(status==='error')return head+'<section class="card setting-group"><h2>Profile unavailable</h2><p class="small muted" role="alert">'+esc(cloudState.personalError)+'</p><p class="small muted">Your shared meal plan and checklists still work.</p><button class="button secondary" data-action="retry-profile" '+(!online?'disabled':'')+'>Retry profile</button></section></div>';
+  if(!saved||status!=='ready')return head+'<section class="card setting-group"><h2>'+(!online?'Connect to load your profile':'Loading your profile…')+'</h2><p class="small muted">Your private profile needs server confirmation the first time you open this session.</p>'+ (online?'<button class="button secondary" data-action="retry-profile">Retry profile</button>':'')+'</section></div>';
+  const values=profileDraft||saved, locked=(!online||busy)?'disabled':'';
+  const changedElsewhere=profileBase&&JSON.stringify(profileBase)!==JSON.stringify(saved);
+  const option=(v,l,selected)=>'<option value="'+v+'" '+(v===selected?'selected':'')+'>'+l+'</option>';
+  const lockMessage=!online?'Offline — reconnect to edit your profile.':busy?'Saving your profile…':profileDraft?'You have unsaved changes.':cloudState.personalExists?'Your profile is saved.':'Set up your profile independently of your household.';
+  return head+'<section class="card setting-group"><div class="row between"><h2>Personal details</h2><span class="pill" id="personal-profile-pill">'+(profileDraft?'Unsaved':cloudState.personalExists?'Saved':'Not set up')+'</span></div><p class="small muted" id="personal-profile-status" role="status">'+esc(lockMessage)+'</p>'+
+  '<form id="personal-profile-form" class="profile-form"><fieldset '+locked+'>'+
+  '<label><span class="setting-label">Preferred name</span><input class="field" id="profile-name" name="displayName" type="text" maxlength="80" autocomplete="given-name" value="'+esc(values.displayName)+'"></label>'+
+  '<label><span class="setting-label">Measurement units</span><select class="field" id="profile-units" name="units">'+option('imperial','US (lb, in, mi)',values.units)+option('metric','Metric (kg, cm, km)',values.units)+'</select></label>'+
+  '<label><span class="setting-label">Dietary preferences</span><textarea class="field" id="profile-food" name="dietaryPreferences" rows="3" maxlength="300" placeholder="Optional">'+esc(values.dietaryPreferences)+'</textarea></label>'+
+  '<label><span class="setting-label">Personal fitness goals</span><textarea class="field" id="profile-goals" name="fitnessGoals" rows="3" maxlength="500" placeholder="Optional">'+esc(values.fitnessGoals)+'</textarea></label>'+
+  '<label><span class="setting-label">Workout plan starting point</span><select class="field" id="profile-template" name="templateId">'+option('none','Build my own plan',values.templateId)+option('starter-v1','Start from the fitness plan template',values.templateId)+'</select></label>'+
+  '<p class="small muted">This saves your choice for a future workout view. No personal targets, dates, results or injury information are copied from the template.</p>'+
+  (changedElsewhere?'<p class="small warning" role="alert">Your profile changed on another device. Reset to the saved profile before editing again.</p>':'')+
+  (profileNotice?'<p class="small warning" role="alert">'+esc(profileNotice)+'</p>':'')+
+  '<button class="button" type="submit" '+(changedElsewhere?'disabled':'')+'>'+(busy?'Saving…':'Save profile')+'</button>'+
+  '<button class="button secondary" type="button" data-action="reset-profile">Reset to saved profile</button></fieldset></form></section>'+
+  '<section class="card setting-group"><h2>Shared meals</h2><p class="small muted">Your household plan, shopping, recipe scaling and cooking are shared as before. Your profile settings do not change the shared recipes or grocery quantities.</p><button class="button secondary" data-action="nav" data-value="settings">Meal planner settings</button></section></div>';
+}
 function settingsView(){
   const u=cloudState?.user;
   const online=cloudState?.online!==false;
   const busy=cloudState?.setupBusy;
   const lock=(!online||busy)?'disabled':'';
   return heading('Settings','Shared meal plan and your preferences')+
-    '<div class="stack"><section class="card setting-group"><div class="row between"><div class="grow"><h2>Google account</h2><p class="small muted account-email">'+esc(u?.email||'')+'</p></div><span class="pill" id="settings-sync">'+esc(cloudState?.status||'Connecting')+'</span></div><p class="small muted">Both authorized accounts share shopping, cooking and plan data. Only you can read or change your personal preferences.</p><button class="button secondary" data-action="sign-out">Sign out</button></section>'+
+    '<div class="stack"><section class="card setting-group"><div class="row between"><div class="grow"><h2>Google account</h2><p class="small muted account-email">'+esc(u?.email||'')+'</p></div><span class="pill" id="settings-sync">'+esc(cloudState?.status||'Connecting')+'</span></div><p class="small muted">Both authorized accounts share shopping, cooking and plan data. Only you can read or change your personal preferences.</p><button class="button secondary" data-action="nav" data-value="profile">My profile</button><button class="button secondary" data-action="sign-out">Sign out</button></section>'+
     '<section class="card setting-group"><h2>Meal rotation</h2><label><span class="setting-label">Shared start date</span><input id="start-date" type="date" class="field" value="'+esc(state.startDate)+'" '+lock+'></label><p class="small muted">Choose a Sunday to align the original cooking days. Changing the date starts a new rotation for both users and clears progress. Plan changes require internet access.</p><button class="button" data-action="save-date" '+lock+'>Save shared start date</button></section>'+
     '<section class="card setting-group"><h2>Your preferences</h2><label><span class="setting-label">Your daily calorie target</span><select class="field" id="target-select">'+[1900,1950,2000,2050,2100].map(n=>'<option value="'+n+'" '+(n===state.dailyTarget?'selected':'')+'>'+format(n)+' calories</option>').join('')+'</select></label><p class="small muted">The household meal plan remains 1,900–2,100 estimated calories per person. Your selected target is a display preference and does not change grocery quantities.</p>'+plan.preferences.map(x=>'<p>✓ '+esc(x)+'</p>').join('')+'<p class="small muted">Check labels on packaged foods.</p></section>'+
     '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
     (legacyAvailable?'<div class="legacy-note"><h3>Previous local version</h3><p class="small muted">The old device data has been preserved. Export it any time; it will not overwrite shared data unless you import it deliberately.</p><button class="button secondary" data-action="export-legacy">Export previous device backup</button></div>':'')+'</section>'+
-    '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use; use only a trusted personal device. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
+    '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile documents. Use only a trusted personal device. Profile edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
 }
-function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',settings:'Settings'}[active]);}
+function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',profile:'My profile',settings:'Settings'}[active]);}
 function switchTo(tab){active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}render();statusDraw();window.scrollTo(0,0)}
 function showRecipe(id){openRecipe=id;scaledServings=recipe(id).servings;renderDialog();if(!DIALOG.open)DIALOG.showModal()}
 function renderDialog(){let r=recipe(openRecipe),factor=scaledServings/r.servings;
@@ -251,6 +284,7 @@ function renderGate(){
 }
 function receiveCloud(next){
   const previous=cloudState;cloudState=next;
+  if(previous?.user?.uid!==next.user?.uid||next.phase!=='ready')resetProfileForm();
   if(next.phase!=='ready'){
     if(DIALOG.open)DIALOG.close();
     sharedReady=false;plan=null;recipes=new Map();rotationId='';dataFingerprint='';prefsFingerprint='';signedInUid='';state={...DEFAULTS,checks:{},cooked:{}};
@@ -267,7 +301,7 @@ function receiveCloud(next){
       setPlan(p);rotationId=next.meta.rotationId;signedInUid=next.user?.uid||'';
       state={...DEFAULTS,startDate:next.meta.startDate,checks:{},cooked:{}};
       selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7);
-      active='today';sharedReady=true;uiError='';
+      active=active==='profile'&&signedInUid===previous?.user?.uid?'profile':'today';sharedReady=true;uiError='';
     }
     const data=JSON.stringify(next.weeks),pref=JSON.stringify(next.prefs);
     let changed=isNew;
@@ -288,6 +322,10 @@ function receiveCloud(next){
     if(previous?.online!==next.online||previous?.setupBusy!==next.setupBusy){
       if(active==='settings')changed=true;
     }
+    if(active==='profile'&&(previous?.online!==next.online||
+      previous?.personalStatus!==next.personalStatus||previous?.personalSaving!==next.personalSaving||
+      previous?.personalExists!==next.personalExists||previous?.personalError!==next.personalError||
+      JSON.stringify(previous?.personal)!==JSON.stringify(next.personal)))changed=true;
     if(changed)render();
     statusDraw();
   }catch(e){
@@ -317,6 +355,8 @@ document.addEventListener('click',async(e)=>{
     if(!sharedReady)return;
     switch(a){
       case 'nav':switchTo(v);break;
+      case 'retry-profile':resetProfileForm();cloud.retryPersonal();break;
+      case 'reset-profile':resetProfileForm();render();break;
       case 'day':selectedDay=Number(v);active='today';render();window.scrollTo(0,0);break;
       case 'week':week=Number(v);render();break;
       case 'prev':case 'next':selectedDay=clamp(selectedDay+(a==='next'?1:-1),0,plan.days.length-1);week=Math.floor(selectedDay/7);render();break;
@@ -356,9 +396,37 @@ document.addEventListener('change',e=>{
     }else if(e.target.id==='target-select'){
       queued(cloud.setPreference({dailyTarget:Number(e.target.value)}));
     }else if(e.target.id==='import-input')importFile(e.target.files[0]);
+    else if(e.target.closest?.('#personal-profile-form'))captureProfileDraft();
   }catch(err){actionError(err);render();}
 });
-document.addEventListener('input',e=>{if(sharedReady&&e.target.id==='recipe-search'){search=e.target.value;$('recipe-results').innerHTML=recipeTiles()}});
+function captureProfileDraft(){
+  if(!sharedReady||active!=='profile'||!cloudState?.personal||!$('personal-profile-form'))return;
+  if(!profileBase)profileBase={...cloudState.personal};
+  profileDraft=readProfileForm();profileNotice='';
+  if($('personal-profile-pill'))$('personal-profile-pill').textContent='Unsaved';
+  if($('personal-profile-status'))$('personal-profile-status').textContent='You have unsaved changes.';
+}
+document.addEventListener('input',e=>{
+  if(sharedReady&&e.target.id==='recipe-search'){search=e.target.value;$('recipe-results').innerHTML=recipeTiles()}
+  else if(e.target.closest?.('#personal-profile-form'))captureProfileDraft();
+});
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='personal-profile-form')return;
+  e.preventDefault();
+  if(!sharedReady||active!=='profile'||!cloudState?.personal||cloudState.personalSaving)return;
+  captureProfileDraft();
+  if(!profileDraft||!profileBase)return;
+  const uid=cloudState.user.uid;
+  try{
+    await cloud.savePersonal(profileDraft,profileBase);
+    if(!sharedReady||cloudState.user?.uid!==uid)return;
+    resetProfileForm();if(active==='profile')render();notify('Profile saved.');
+  }catch(error){
+    if(!sharedReady||cloudState.user?.uid!==uid)return;
+    profileNotice=error?.message||'Your profile was not saved.';
+    if(active==='profile')render();notify('Profile not saved.');
+  }
+});
 $('settings-btn').addEventListener('click',()=>{if(sharedReady)switchTo('settings')});
 DIALOG.addEventListener('click',e=>{if(e.target===DIALOG){const rect=DIALOG.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)DIALOG.close()}});
 async function primeWorker(){
@@ -372,7 +440,7 @@ async function primeWorker(){
       if(!worker)return Promise.resolve(false);
       return new Promise(resolve=>{
         const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false)},250);
-        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.1.0')};
+        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.2.0')};
         try{worker.postMessage('GET_VERSION',[channel.port2])}catch{clearTimeout(timer);resolve(false)}
       });
     }
@@ -398,7 +466,7 @@ async function primeWorker(){
     let localPlan=bundled;
     if(oldPlan){try{localPlan=validatePlan(oldPlan)}catch{notify('The previous imported plan was invalid. The original is available.');}}
     if(legacyAvailable)legacy={plan:localPlan,state:cleanState(oldState)};
-    const {makeCloud}=await import('./firebase-sync.js?v=2.1.0');
+    const {makeCloud}=await import('./firebase-sync.js?v=2.2.0');
     cloud=await makeCloud({onChange:receiveCloud,onError:msg=>{uiError=msg;notify(msg);if(!sharedReady)renderGate();}});
   }catch(e){
     cloudState={phase:'error',message:'Could not load Firebase or the app files. Check your connection and reload. '+e.message};renderGate();

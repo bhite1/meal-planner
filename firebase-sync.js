@@ -34,6 +34,28 @@ function profileFrom(input) {
     hideChecked: input?.hideChecked === true
   };
 }
+const PERSONAL_FIELDS = ["displayName","units","dietaryPreferences","fitnessGoals","templateId"];
+function personalFrom(input, user) {
+  const bounded=(value,max,fallback="") => typeof value==="string" && value.length<=max ? value : fallback;
+  return {
+    displayName:bounded(input?.displayName,80,String(user?.displayName||"").slice(0,80)),
+    units:input?.units==="metric"?"metric":"imperial",
+    dietaryPreferences:bounded(input?.dietaryPreferences,300),
+    fitnessGoals:bounded(input?.fitnessGoals,500),
+    templateId:input?.templateId==="starter-v1"?"starter-v1":"none"
+  };
+}
+function validatePersonal(input) {
+  if (!input || typeof input!=="object" || Object.keys(input).length!==PERSONAL_FIELDS.length ||
+      !PERSONAL_FIELDS.every(key=>Object.hasOwn(input,key)) ||
+      typeof input.displayName!=="string" || input.displayName.length>80 ||
+      !["imperial","metric"].includes(input.units) ||
+      typeof input.dietaryPreferences!=="string" || input.dietaryPreferences.length>300 ||
+      typeof input.fitnessGoals!=="string" || input.fitnessGoals.length>500 ||
+      !["none","starter-v1"].includes(input.templateId))
+    throw new Error("Check the profile fields and try again.");
+  return Object.fromEntries(PERSONAL_FIELDS.map(key=>[key,input[key]]));
+}
 function metaFrom(snap) {
   const d = snap.data();
   if (d.schemaVersion !== 2 || !/^[a-f0-9-]{36}$/.test(d.rotationId) ||
@@ -74,12 +96,15 @@ export async function makeCloud({ onChange, onError }) {
   const weekRef = (rotation,week) => doc(db,"households",HOUSEHOLD,"rotations",rotation,"weeks",String(week));
   const memberRef = uid => doc(db,"households",HOUSEHOLD,"members",uid);
   let user = null, epoch = 0, verified = false, meta = null, weekRows = {}, prefs = profileFrom(null);
+  const personalRef = uid => doc(db,"households",HOUSEHOLD,"members",uid,"personal","profile");
+  let personalUnsub, personalGeneration=0, personal=null, personalStatus="loading",
+    personalError="", personalSaving=false, personalExists=false;
   let homeUnsub, weeksUnsub, prefsUnsub, activeRotation = "", phase = "loading", message = "";
   let homeServer = false, weeksServer = false, prefsServer = false, weeksLoaded = false;
   let homePending = false, weeksPending = false, prefsPending = false, inflight = 0;
   let mutationIssue = "", setupBusy = false;
   const still = n => n === epoch;
-  function pending(){return homePending || weeksPending || prefsPending || inflight>0;}
+  function pending(){return homePending || weeksPending || prefsPending || personalSaving || inflight>0;}
   function emit(){
     let status = "Connecting";
     if (mutationIssue) status = "Sync issue";
@@ -89,9 +114,17 @@ export async function makeCloud({ onChange, onError }) {
     else if (phase === "ready") status = "Connecting · cached";
     onChange({phase,message,user:user?{uid:user.uid,email:user.email,displayName:user.displayName}:null,
       meta:phase==="ready"?meta:null,weeks:phase==="ready"?weekRows:{},prefs,status,pending:pending(),
-      setupBusy,online:navigator.onLine,mutationIssue,prefsLoaded:prefsServer||verified});
+      setupBusy,online:navigator.onLine,mutationIssue,prefsLoaded:prefsServer||verified,
+      personal:verified&&personalStatus==="ready"?personal:null,
+      personalStatus,personalError,personalSaving,personalExists});
+  }
+  function stopPersonal(){
+    personalUnsub?.(); personalUnsub=undefined; personalGeneration++;
+    personal=null; personalStatus="loading"; personalError="";
+    personalExists=false; personalSaving=false;
   }
   function stop(){
+    stopPersonal();
     homeUnsub?.(); weeksUnsub?.(); prefsUnsub?.();
     homeUnsub=weeksUnsub=prefsUnsub=undefined;
   }
@@ -142,6 +175,54 @@ export async function makeCloud({ onChange, onError }) {
       emit();
     },error=>listenerError(error,n));
   }
+  function listenPersonal(n,uid) {
+    // Unlike shared meal planning, a personal profile is not shown from an
+    // unverified offline cache on a newly opened auth session. No profile
+    // errors can deny the existing household or its legacy preferences.
+    stopPersonal();
+    const generation=personalGeneration;
+    const current=()=>still(n)&&verified&&user?.uid===uid&&generation===personalGeneration;
+    personalUnsub=onSnapshot(personalRef(uid),{includeMetadataChanges:true},snap=>{
+      if(!current() || snap.metadata.fromCache || snap.metadata.hasPendingWrites)return;
+      personalExists=snap.exists();
+      personal=personalFrom(personalExists?snap.data():null,user);
+      personalStatus="ready"; personalError=""; emit();
+    },error=>{
+      if(!current())return;
+      personal=null; personalExists=false; personalStatus="error";
+      personalError=error?.code==="permission-denied"
+        ?"Personal profiles are unavailable. Publish the Phase 1 Firestore rules, then retry."
+        :"Could not load your personal profile. Reconnect and retry.";
+      emit();
+    });
+    emit();
+  }
+  async function savePersonal(input,expected){
+    assertReady();
+    if(!navigator.onLine||personalStatus!=="ready"||!personal)
+      throw new Error("Connect to the internet and load your profile before saving.");
+    if(personalSaving)throw new Error("Your profile is already saving.");
+    const clean=validatePersonal(input),base=validatePersonal(expected);
+    for(const key of ["displayName","dietaryPreferences","fitnessGoals"])clean[key]=clean[key].trim();
+    const n=epoch,uid=user.uid,account=user,ref=personalRef(uid);
+    personalSaving=true; emit();
+    try{
+      // Use an online transaction. Reject concurrent edits rather than
+      // silently overwriting them or queuing a sensitive stale update.
+      await runTransaction(db,async tx=>{
+        if(!still(n)||user?.uid!==uid)throw new Error("Your account changed.");
+        const snap=await tx.get(ref), remote=personalFrom(snap.exists()?snap.data():null,account);
+        if(PERSONAL_FIELDS.some(key=>remote[key]!==base[key]))
+          throw new Error("Your profile changed on another device. Reset the form to the latest saved profile and try again.");
+        tx.set(ref,{schemaVersion:1,...clean,updatedAt:serverTimestamp()});
+      });
+      if(still(n)&&user?.uid===uid){
+        personal=clean; personalExists=true; personalStatus="ready";
+      }
+    }finally{
+      if(still(n)){personalSaving=false;emit();}
+    }
+  }
   function begin(nextUser){
     stop(); epoch++; const n=epoch;
     user=nextUser; verified=false; meta=null; weekRows={}; prefs=profileFrom(null); activeRotation="";
@@ -156,13 +237,13 @@ export async function makeCloud({ onChange, onError }) {
     // offline cache. New/different accounts never see cached household data.
     verified=readTrust()===user.uid;
     phase="checking";emit();
-    if(verified) listenPrefs(n,user.uid);
+    if(verified) {listenPrefs(n,user.uid);listenPersonal(n,user.uid);}
     homeUnsub=onSnapshot(homeRef,{includeMetadataChanges:true},snap=>{
       if(!still(n))return;
       homeServer=!snap.metadata.fromCache;
       homePending=snap.metadata.hasPendingWrites;
       if(!snap.metadata.fromCache){
-        if(!verified){verified=true;writeTrust(user.uid);listenPrefs(n,user.uid);}
+        if(!verified){verified=true;writeTrust(user.uid);listenPrefs(n,user.uid);listenPersonal(n,user.uid);}
         else writeTrust(user.uid);
       }
       if(!verified){emit();return;}
@@ -252,6 +333,8 @@ export async function makeCloud({ onChange, onError }) {
       writeTrust(null); await signOut(auth);
     },
     retry: () => begin(auth.currentUser),
+    retryPersonal: () => {assertReady(); if(!personalSaving)listenPersonal(epoch,user.uid);},
+    savePersonal,
     initialize: (plan,date,seed) => writeRotation(plan,date,seed,null),
     replace: (plan,date,seed) => writeRotation(plan,date,seed,meta?.rotationId),
     setCheck: (w,id,value) => updateWeek(w,"checks",{[id]:value}),
