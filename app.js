@@ -12,6 +12,7 @@ let cloud=null,cloudState=null,sharedReady=false,rotationId='',dataFingerprint='
 let openBatchKey='',portionMemo=null,portionFingerprint='';
 let profileDraft=null,profileBase=null,profileNotice='';
 const icons={
+  progress:'<path d="M3 3v18h18M7 15l4-4 4 2 5-7"/><circle cx="7" cy="15" r=".6"/><circle cx="11" cy="11" r=".6"/><circle cx="15" cy="13" r=".6"/>',
   fitness:'<path d="M4 9v6m4-8v10m8-10v10m4-8v6M8 12h8M2 12h2m16 0h2"/>',
   nutrition:'<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M18 3c-2 2-4 5-4 8h4v10M18 3v8"/>',
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -164,7 +165,7 @@ function portionStatusView(){
 function weekDays(){return plan.days.slice(week*7,week*7+7)}
 function weekRange(){return dateLabel(dateOf(week*7),{month:'short',day:'numeric'})+' – '+dateLabel(dateOf(Math.min(week*7+6,plan.days.length-1)),{month:'short',day:'numeric'})}
 function weekTabs(){return '<div class="week-tabs" style="grid-template-columns:repeat('+Math.ceil(plan.days.length/7)+',minmax(0,1fr))" aria-label="Choose week">'+Array.from({length:Math.ceil(plan.days.length/7)},(_,i)=>'<button data-action="week" data-value="'+i+'" class="'+(week===i?'active':'')+'" aria-pressed="'+(week===i)+'">Week '+(i+1)+'</button>').join('')+'</div>'}
-function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['nutrition','Nutrition'],['fitness','Fitness'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
+function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['nutrition','Nutrition'],['fitness','Fitness'],['progress','Progress'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
 function heading(title,sub,action=''){return '<div class="page-heading"><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="muted small">'+esc(sub)+'</p>':'')+'</div>'+action+'</div>'}
 function dateNav(){let t=dayIndexToday();return '<div class="day-nav"><button class="icon-button" data-action="prev" aria-label="Previous day" '+(selectedDay===0?'disabled':'')+'>'+svg('previous')+'</button><div class="date">'+esc(dateLabel(dateOf(selectedDay),{weekday:'long',month:'short',day:'numeric'}))+'<br><span class="small muted">Week '+(Math.floor(selectedDay/7)+1)+' · Day '+(selectedDay+1)+(selectedDay===t?' · Today':'')+'</span></div><button class="icon-button" data-action="next" aria-label="Next day" '+(selectedDay===plan.days.length-1?'disabled':'')+'>'+svg('next')+'</button></div>'}
 function portionPicker(m){
@@ -661,6 +662,278 @@ async function fitnessMutation(promise,editor=null){
   }
 }
 
+// Phase 5: a read-only report over the existing owner-scoped live queries.
+// No new documents, writes, or additional simultaneous listeners are needed.
+const PROGRESS_TRENDS=[
+  ['weightKg','Weight','fitness','kg','dot'],['waistCm','Waist','fitness','cm','dot'],
+  ['calories','Calories','nutrition','cal','bar'],['protein','Protein','nutrition','g','bar'],
+  ['carbs','Carbs','nutrition','g','bar'],['fat','Fat','nutrition','g','bar'],
+  ['cardioMinutes','Cardio minutes','fitness','min','bar'],['gymMinutes','Gym minutes','fitness','min','bar'],
+  ['steps','Steps','fitness','','bar'],['sleepHours','Sleep','fitness','h','bar'],
+  ['waterL','Water','fitness','L','bar'],['strengthLoad','Heaviest recorded set load','fitness','kg','dot']
+];
+let progressDate='',progressPeriod='week',progressTrend='weightKg',progressExercise='';
+function resetProgressUI(){progressDate='';progressPeriod='week';progressTrend='weightKg';progressExercise='';}
+function progressBusy(){return !!(cloudState?.nutritionSaving||cloudState?.fitnessSaving||cloudState?.goalsSaving)}
+function progressWindow(){
+  const date=progressDate||ymd(new Date()),w=nutritionWindow(date),weekly=progressPeriod==='week';
+  const start=weekly?w.weekStart:w.first,periodEnd=weekly?w.weekEnd:w.last,today=ymd(new Date());
+  return {...w,start,periodEnd,end:periodEnd<today?periodEnd:today};
+}
+function progressRangeMatches(source,w){
+  const range=cloudState?.[source+'Range'];return range?.from===w.from&&range?.to===w.to;
+}
+function progressSourceStatus(source,w){
+  if(!progressRangeMatches(source,w))return 'loading';
+  const status=cloudState?.[source+'Status'];
+  if(status==='ready'&&cloudState?.online===false)return 'cached';
+  return ['ready','cached','error'].includes(status)?status:'loading';
+}
+function progressLoaded(source,w){return ['ready','cached'].includes(progressSourceStatus(source,w))}
+function watchProgressDate(retrySource=''){
+  if(!progressDate)progressDate=ymd(new Date());
+  if(progressBusy())return;
+  const w=progressWindow();
+  // Existing range listeners deduplicate when both views are on the same window.
+  // Retry only the requested source, not the already confirmed source.
+  if(retrySource==='nutrition'||!progressRangeMatches('nutrition',w))cloud?.watchNutrition(w.from,w.to,retrySource==='nutrition');
+  if(retrySource==='fitness'||!progressRangeMatches('fitness',w))cloud?.watchFitness(w.from,w.to,retrySource==='fitness');
+}
+function changeProgressDate(date,period=progressPeriod){
+  if(!validDate(date)||date<'1900-01-01'||date>ymd(new Date())||!['week','month'].includes(period)||progressBusy())return;
+  progressDate=date;progressPeriod=period;watchProgressDate();render();
+}
+function shiftProgressPeriod(direction){
+  const w=progressWindow();
+  let date;
+  if(progressPeriod==='week')date=shiftNutritionDate(w.weekStart,direction*7);
+  else{const d=parseDate(w.first);d.setMonth(d.getMonth()+direction);date=ymd(d);}
+  if(!validDate(date)||date<'1900-01-01'||date>ymd(new Date()))return;
+  changeProgressDate(date);
+}
+function progressOpenLog(source,date,tab='day'){
+  if(!validDate(date)||date<'1900-01-01'||date>ymd(new Date())||progressBusy())return;
+  if(!['day','week','month'].includes(tab))return;
+  if(source==='nutrition'){
+    if(nutritionDate!==date&&nutritionEditing&&!confirm('Discard the unfinished food entry?'))return;
+    if(nutritionDate!==date){nutritionDraft=nutritionEditing=null;nutritionPortions={};nutritionNotice='';}
+    nutritionDate=date;nutritionTab=tab;switchTo('nutrition');
+  }else if(source==='fitness'){
+    if((fitnessDate!==date||fitnessTab!==tab)&&fitnessEditor&&!confirm('Discard the unfinished fitness record?'))return;
+    if(fitnessDate!==date||fitnessTab!==tab){fitnessEditor=fitnessDraft=null;fitnessNotice='';}
+    fitnessDate=date;fitnessTab=tab;switchTo('fitness');
+  }
+}
+function progressDates(w){
+  const dates=[];for(let date=w.start;date<=w.end;date=shiftNutritionDate(date,1))dates.push(date);return dates;
+}
+function progressDailyRows(w){
+  const nut=progressLoaded('nutrition',w),fit=progressLoaded('fitness',w);
+  return progressDates(w).map(date=>{
+    const records=fit?fitnessRows(date):[];
+    const totals=nut?nutritionTotals(nutritionRows(date)):null;
+    return {date,nutrition:totals?{...totals,dayComplete:nutritionDay(date).complete&&totals.count>0}:null,
+      activity:records.find(e=>e.kind==='activity')||null,measurement:records.find(e=>e.kind==='measurement')||null,
+      strength:records.filter(e=>e.kind==='strength'),review:records.find(e=>e.kind==='review')||null};
+  });
+}
+function progressSummary(w){
+  const dates=progressDailyRows(w),nut=progressLoaded('nutrition',w),fit=progressLoaded('fitness',w);
+  return {dates,nutrition:nut?nutritionPeriodStats(w.start,w.end):null,fitness:fit?fitnessStats(w.start,w.end):null};
+}
+function progressLatest(rows,key){
+  const values=rows.filter(e=>typeof e[key]==='number'&&Number.isFinite(e[key])).sort((a,b)=>a.date.localeCompare(b.date));
+  return {count:values.length,latest:values.at(-1)||null,first:values[0]||null,change:values.length>=2?values.at(-1)[key]-values[0][key]:null};
+}
+function progressSigned(n,unit){
+  if(n===null||n===undefined)return '—';
+  const normalized=Number((n/fitnessFactor(unit)).toFixed(1));
+  return (normalized>0?'+':'')+nutritionNumber(normalized)+(unit?' '+fitnessUnit(unit):'');
+}
+function progressMetric(label,value,detail=''){
+  return '<div class="progress-metric"><span class="small muted">'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(detail?'<span class="small muted">'+esc(detail)+'</span>':'')+'</div>';
+}
+function progressDateLabel(date){return dateLabel(parseDate(date),{month:'short',day:'numeric'});}
+function progressPeriodLabel(w){
+  return progressPeriod==='month'?dateLabel(parseDate(w.start),{month:'long',year:'numeric'}):
+    progressDateLabel(w.start)+' – '+dateLabel(parseDate(w.periodEnd),{month:'short',day:'numeric',year:'numeric'});
+}
+function progressStatusBadge(source,w){
+  const status=progressSourceStatus(source,w);
+  const text={ready:'Confirmed',cached:'Last confirmed',loading:'Loading…',error:'Unavailable'}[status];
+  return '<span class="pill progress-status">'+esc(text)+'</span>';
+}
+function progressUnavailable(source,w){
+  const status=progressSourceStatus(source,w),label=source==='nutrition'?'nutrition diary':'fitness log',online=cloudState?.online!==false;
+  if(status==='error')return '<p class="small muted">'+esc(cloudState?.[source+'Error']||'Your private '+label+' could not be loaded.')+'</p><button class="button secondary" data-action="progress-retry" data-value="'+source+'" '+(!online||progressBusy()?'disabled':'')+'>Retry '+source+'</button>';
+  return '<p class="small muted">'+(!online?'Reconnect to confirm this period.':progressBusy()?'Waiting for the current save to finish.':'Waiting for server confirmation of your '+label+'. This may take a moment.')+'</p><button class="button secondary" data-action="progress-retry" data-value="'+source+'" '+(!online||progressBusy()?'disabled':'')+'>Retry '+source+'</button>';
+}
+function progressNutCard(s,w){
+  const headingHtml='<div class="row between progress-head"><h2>Nutrition</h2>'+progressStatusBadge('nutrition',w)+'</div>';
+  if(!s)return '<section class="card progress-card">'+headingHtml+progressUnavailable('nutrition',w)+'</section>';
+  const goals=cloudState?.nutritionGoals,goalsStatus=cloudState?.nutritionGoalsStatus;
+  const hasGoals=['ready','cached'].includes(goalsStatus)&&goals&&NUTRIENT_FIELDS.some(([key])=>goals[key]!=null);
+  return '<section class="card progress-card">'+headingHtml+
+    '<div class="progress-summary-row"><strong>'+s.complete+' / '+s.dates.length+' days complete</strong><span class="small muted">'+s.logged+' with food entries</span></div>'+
+    '<div class="progress-metrics">'+NUTRIENT_FIELDS.map(([key,label,unit])=>progressMetric('Avg '+label.toLowerCase(),s.values[key].value===null?'—':nutritionNumber(s.values[key].value)+' '+unit,s.values[key].count+' complete day(s) with values')).join('')+'</div>'+
+    '<p class="small muted">Only complete days with all values for each nutrient enter its average. Unknown nutrition is not counted as zero.</p>'+
+    (hasGoals?'<div class="progress-reference"><h3>Current optional references</h3><p class="small muted">'+NUTRIENT_FIELDS.filter(([key])=>goals[key]!=null).map(([key,label,unit])=>esc(label+': '+nutritionNumber(goals[key])+' '+unit)).join(' · ')+'</p><p class="small muted">These are current personal references, not historical targets or limits.</p></div>':'')+
+    '<button class="button secondary" data-action="progress-nutrition" data-value="'+progressDate+'" '+(progressBusy()?'disabled':'')+'>Open nutrition '+(progressPeriod==='week'?'week':'month')+'</button></section>';
+}
+function progressFitnessCard(s,w){
+  const head='<div class="row between progress-head"><h2>Activity &amp; recovery</h2>'+progressStatusBadge('fitness',w)+'</div>';
+  if(!s)return '<section class="card progress-card">'+head+progressUnavailable('fitness',w)+'</section>';
+  const knownStatus=s.daily.filter(e=>e.status).length;
+  const review=progressPeriod==='week'?s.rows.find(e=>e.kind==='review'&&e.date===w.weekStart):null;
+  const focus=cloudState?.personal?.fitnessGoals?.trim();
+  const water=s.daily.filter(e=>typeof e.waterL==='number'),avgWater=water.length?water.reduce((sum,e)=>sum+e.waterL,0)/water.length:null;
+  return '<section class="card progress-card">'+head+
+    '<div class="progress-summary-row"><strong>'+s.daily.length+' / '+progressDates(w).length+' activity days logged</strong><span class="small muted">'+new Set(s.strength.map(e=>e.date)).size+' strength day(s)</span></div>'+
+    '<div class="progress-metrics">'+progressMetric('Gym session days',knownStatus?String(s.gym):'—',review?.plannedGym!=null?'Planned: '+review.plannedGym:knownStatus+' day(s) with status')+
+    progressMetric('Gym time',fitnessValue(s.gymTime.value,'min'),s.gymTime.count+' recorded day(s)')+
+    progressMetric('Cardio time',fitnessValue(s.cardio.value,'min'),s.cardio.count+' recorded day(s)')+
+    progressMetric('Avg steps',fitnessValue(s.steps.value,''),s.steps.count+' recorded day(s)')+
+    progressMetric('Avg sleep',fitnessValue(s.sleep.value,'h'),s.sleep.count+' recorded day(s)')+
+    progressMetric('Avg water',fitnessValue(avgWater,'L'),water.length+' recorded day(s)')+'</div>'+
+    (focus?'<div class="progress-reference"><h3>Current personal fitness goals</h3><p class="small nutrition-notes">'+esc(focus)+'</p></div>':'')+
+    '<button class="button secondary" data-action="progress-fitness" data-value="'+progressDate+'" '+(progressBusy()?'disabled':'')+'>Open fitness '+(progressPeriod==='week'?'week':'month')+'</button></section>';
+}
+function progressBodyCard(s){
+  if(!s)return '';
+  const weight=progressLatest(s.daily,'weightKg'),waist=progressLatest(s.measurements,'waistCm');
+  const measurements=FIT_FIELDS.measurement.filter(([key,,type])=>type==='positive').map(([key,label,,,unit])=>({key,label,unit,...progressLatest(s.measurements,key)}));
+  return '<section class="card progress-card"><h2>Weight &amp; measurements</h2><div class="progress-metrics">'+
+    progressMetric('Latest weight',fitnessValue(weight.latest?.weightKg,'kg'),weight.latest?progressDateLabel(weight.latest.date):'No weigh-in')+
+    progressMetric('Avg weight',fitnessValue(s.weight.value,'kg'),s.weight.count+' weigh-in(s)')+
+    progressMetric('Weight change',progressSigned(weight.change,'kg'),weight.count>=2?'First to last in period':'Needs two weigh-ins')+
+    progressMetric('Waist change',progressSigned(waist.change,'cm'),waist.count>=2?'First to last in period':'Needs two measurements')+'</div>'+
+    (measurements.some(m=>m.latest)?'<div class="progress-measurements">'+measurements.filter(m=>m.latest).map(m=>'<div class="progress-measurement"><span>'+esc(m.label)+' <span class="small muted">· '+esc(progressDateLabel(m.latest.date))+'</span></span><strong>'+esc(fitnessValue(m.latest[m.key],m.unit))+'</strong><span class="small muted">'+esc(m.count>=2?progressSigned(m.change,m.unit):'—')+'</span></div>').join('')+'</div>':'<p class="small muted">No circumference measurements in this period.</p>')+
+    '<p class="small muted">Changes use recorded measurements only. Weight and circumference changes do not directly measure muscle gain or loss.</p></section>';
+}
+function progressExerciseOptions(rows){
+  const names=new Map();
+  for(const e of rows.flatMap(d=>d.strength||[])){const key=e.exercise.trim().toLowerCase();if(key&&!names.has(key))names.set(key,e.exercise.trim());}
+  return [...names].sort((a,b)=>a[1].localeCompare(b[1]));
+}
+function progressTrendSpec(){return PROGRESS_TRENDS.find(([key])=>key===progressTrend)||PROGRESS_TRENDS[0]}
+function progressChartData(rows,spec,exercise){
+  const [key,,source,unit]=spec;
+  return rows.map(d=>{
+    let v=null;
+    if(source==='nutrition'){
+      const field=d.nutrition?.values?.[key];
+      if(d.nutrition?.dayComplete&&field?.complete)v=field.value;
+    }else if(key==='waistCm')v=d.measurement?.waistCm??null;
+    else if(key==='strengthLoad'){
+      const loads=d.strength.filter(e=>e.exercise.trim().toLowerCase()===exercise).flatMap(e=>[1,2,3].filter(i=>e['reps'+i]>0&&e['load'+i+'Kg']!==null).map(i=>e['load'+i+'Kg'])).filter(Number.isFinite);
+      if(loads.length)v=Math.max(...loads);
+    }else v=d.activity?.[key]??null;
+    return {date:d.date,value:typeof v==='number'&&Number.isFinite(v)?v/fitnessFactor(unit):null};
+  });
+}
+function progressScale(points,mode){
+  const vals=points.filter(p=>p.value!==null).map(p=>p.value);
+  if(!vals.length)return null;
+  let lo=Math.min(...vals),hi=Math.max(...vals);
+  if(mode==='bar'){lo=0;hi=hi>0?hi*1.08:1;}
+  else{
+    // A padded observed-value range makes small changes readable; explicitly label its axis.
+    const pad=Math.max((hi-lo)*.15,Math.max(Math.abs(hi),1)*.015,.2);
+    lo=Math.max(0,lo-pad);hi+=pad;
+  }
+  return {lo,hi};
+}
+function progressChart(points,label,unit,mode){
+  const scale=progressScale(points,mode);
+  if(!scale)return '<p class="progress-empty muted">No recorded '+esc(label.toLowerCase())+' values for this period.</p>';
+  const {lo,hi}=scale,known=points.filter(p=>p.value!==null),unitText=unit?' '+unit:'';
+  const valueText=n=>nutritionNumber(n)+unitText;
+  const positions=points.map((p,i)=>{
+    const h=p.value===null?null:Math.max(0,Math.min(100,100*(p.value-lo)/(hi-lo)));
+    const title=p.date+': '+(p.value===null?'not recorded':valueText(p.value));
+    const mark=h===null?'':mode==='bar'&&p.value>0?'<span class="progress-bar" style="height:'+h.toFixed(3)+'%"></span>':'<span class="progress-dot" style="bottom:'+h.toFixed(3)+'%"></span>';
+    return '<div class="progress-plot-col" title="'+esc(title)+'">'+mark+'</div>';
+  }).join('');
+  const labels=points.map((p,i)=>'<span>'+((points.length<=7||i===0||i===points.length-1||(i%7===0&&i<points.length-3))?esc(String(parseDate(p.date).getDate())):'')+'</span>').join('');
+  return '<figure class="progress-chart" aria-label="'+esc(label+' chart, '+known.length+' recorded days. Data values available below.')+'">'+
+    '<div class="progress-axis-label small muted">'+esc(unit||label)+'</div><div class="progress-plot-layout"><div class="progress-y-axis small muted"><span>'+esc(nutritionNumber(hi))+'</span><span>'+esc(nutritionNumber((hi+lo)/2))+'</span><span>'+esc(nutritionNumber(lo))+'</span></div><div class="progress-plot" aria-hidden="true" style="--plot-cols:'+points.length+'">'+positions+'</div><div></div><div class="progress-x-axis small muted" style="--plot-cols:'+points.length+'">'+labels+'</div></div>'+
+    '<figcaption class="small muted">'+known.length+' of '+points.length+' days with values. '+(mode==='dot'?'Dots show observed values; the vertical axis uses the observed range.':'Bars start at zero; dots on the baseline show recorded zeros.')+' Gaps mean no usable value.</figcaption>'+
+    '<details class="progress-details"><summary>View chart values</summary><div class="progress-value-list">'+known.map(p=>'<div><span>'+esc(progressDateLabel(p.date))+'</span><strong>'+esc(valueText(p.value))+'</strong></div>').join('')+'</div></details></figure>';
+}
+function progressTrends(summary,w){
+  const spec=progressTrendSpec(),[key,label,source,unit,mode]=spec,options=progressExerciseOptions(summary.dates);
+  const chosen=options.some(([k])=>k===progressExercise)?progressExercise:options[0]?.[0]||'';
+  const available=progressLoaded(source,w);
+  return '<section class="card progress-card"><div class="row between progress-head"><h2>Trends</h2>'+progressStatusBadge(source,w)+'</div>'+
+    '<label><span class="setting-label small">Metric</span><select class="field" id="progress-trend">'+PROGRESS_TRENDS.map(([k,l])=>'<option value="'+k+'" '+(k===key?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'+
+    (key==='strengthLoad'?'<label><span class="setting-label small">Exercise</span><select class="field" id="progress-exercise" '+(!options.length?'disabled':'')+'>'+(!options.length?'<option value="">No exercises recorded</option>':options.map(([k,l])=>'<option value="'+esc(k)+'" '+(k===chosen?'selected':'')+'>'+esc(l)+'</option>').join(''))+'</select></label>':'')+
+    (available?progressChart(progressChartData(summary.dates,spec,chosen),label,fitnessUnit(unit),mode):progressUnavailable(source,w))+
+    (source==='nutrition'?'<p class="small muted">Nutrition charts use completed diaries with all values for the selected nutrient.</p>':key==='strengthLoad'?'<p class="small muted">Highest actual load among completed sets each day, not an estimate of strength. Compare like exercises, equipment and rep ranges.</p>':'')+'</section>';
+}
+function progressCheckIns(s,w){
+  if(!s)return '';
+  const reviews=s.rows.filter(e=>e.kind==='review').sort((a,b)=>b.date.localeCompare(a.date));
+  return '<section class="card progress-card"><h2>Weekly check-ins</h2>'+(!reviews.length?'<p class="small muted">No saved weekly check-ins in this period.</p>':reviews.map(e=>'<details class="fitness-history-group" '+(progressPeriod==='week'?'open':'')+'><summary>Week of '+esc(progressDateLabel(e.date))+'</summary>'+fitnessDetails(e)+'<button class="text-button" data-action="progress-checkin" data-value="'+e.date+'">Open check-in</button></details>').join(''))+
+    (progressPeriod==='week'?'<button class="button secondary" data-action="progress-checkin" data-value="'+w.weekStart+'" '+(progressBusy()?'disabled':'')+'>'+(reviews.length?'Review week':'Open weekly check-in')+'</button>':'')+'</section>';
+}
+function progressDailyHistory(summary,w){
+  const nReady=!!summary.nutrition,fReady=!!summary.fitness;
+  if(!nReady&&!fReady)return '';
+  return '<section class="card progress-card"><h2>Daily history</h2><p class="small muted">Open either log for any date. Unconfirmed sources are not treated as empty.</p><div class="progress-history">'+summary.dates.slice().reverse().map(d=>{
+    const n=d.nutrition,a=d.activity;
+    const nutStatus=!nReady?'Not confirmed':n?.dayComplete?'Complete':n?.count?'Partial':'No entries';
+    const nutValues=nReady&&n?.count?nutritionStat(n.values.calories,'cal')+' · '+nutritionStat(n.values.protein,'g'):'';
+    const fStatus=!fReady?'Not confirmed':[a?(a.status?FIT_STATUS.find(([k])=>k===a.status)?.[1]:'Activity logged'):'',d.strength.length?d.strength.length+' exercise(s)':'',d.measurement?'Measurements':''].filter(Boolean).join(' · ')||'No activity log';
+    const fValues=fReady?[a?.cardioMinutes!=null?fitnessValue(a.cardioMinutes,'min')+' cardio':'',a?.weightKg!=null?fitnessValue(a.weightKg,'kg'):''].filter(Boolean).join(' · '):'';
+    return '<div class="progress-history-day"><h3>'+esc(dateLabel(parseDate(d.date),{weekday:'short',month:'short',day:'numeric'}))+'</h3><div class="progress-history-links"><button class="progress-log-link" data-action="progress-open-nut" data-value="'+d.date+'" aria-label="Open nutrition for '+d.date+'" '+(progressBusy()?'disabled':'')+'><strong>Nutrition <span class="chev">›</span></strong><span class="small muted">'+esc(nutStatus)+'</span>'+(nutValues?'<span class="small">'+esc(nutValues)+'</span>':'')+'</button><button class="progress-log-link" data-action="progress-open-fit" data-value="'+d.date+'" aria-label="Open fitness for '+d.date+'" '+(progressBusy()?'disabled':'')+'><strong>Fitness <span class="chev">›</span></strong><span class="small muted">'+esc(fStatus)+'</span>'+(fValues?'<span class="small">'+esc(fValues)+'</span>':'')+'</button></div></div>';
+  }).join('')+'</div><p class="small muted">* Nutrition subtotal with unknown values.</p></section>';
+}
+function progressCanExport(w){
+  return !!(sharedReady&&cloudState?.user?.uid&&cloudState.online!==false&&!progressBusy()&&progressSourceStatus('nutrition',w)==='ready'&&progressSourceStatus('fitness',w)==='ready');
+}
+function progressCsv(rows){
+  const units=fitnessUnits(),u=unit=>fitnessUnit(unit,units);
+  const header=['date','nutrition_status','calories','calories_complete','protein_g','protein_complete','carbs_g','carbs_complete','fat_g','fat_complete','activity_status','gym_min','cardio_min','steps','sleep_h','water_L','weight_'+u('kg'),'waist_'+u('cm'),'strength_records','measurement_record'];
+  const num=(n,unit='')=>typeof n==='number'&&Number.isFinite(n)?Number((n/fitnessFactor(unit,units)).toFixed(3)):'';
+  return [header,...rows.map(d=>{
+    const n=d.nutrition,a=d.activity,m=d.measurement;
+    return [d.date,n?.dayComplete?'complete':n?.count?'partial':'no_log',...NUTRIENT_FIELDS.flatMap(([k])=>[num(n?.values[k]?.value),n?.count?String(!!n.values[k].complete):'']),
+      a?.status||'',num(a?.gymMinutes),num(a?.cardioMinutes),num(a?.steps),num(a?.sleepHours),num(a?.waterL),num(a?.weightKg,'kg'),num(m?.waistCm,'cm'),d.strength.length,m?'yes':'no'];
+  })].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n')+'\r\n';
+}
+function progressExport(format){
+  const w=progressWindow();
+  if(!progressCanExport(w)){notify('Wait for both private logs to synchronize before exporting.');return;}
+  if(!confirm('Download a private '+(format==='csv'?'daily summary CSV':'record JSON')+' for this period? The downloaded file contains your personal health data.'))return;
+  // Recheck after confirmation; never export a changed account or unconfirmed window.
+  if(!progressCanExport(w))return;
+  const filename='meal-planner-private-'+w.start+'-to-'+w.end;
+  if(format==='csv'){
+    const blob=new Blob([progressCsv(progressDailyRows(w))],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename+'.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+  }else if(format==='json'){
+    const inside=e=>e.date>=w.start&&e.date<=w.end;
+    download(filename+'.json',{exportVersion:1,type:'personal-period-report',start:w.start,end:w.end,fitnessStorageUnits:{weight:'kg',length:'cm',distance:'km',water:'L'},
+      nutritionEntries:(cloudState.nutritionEntries||[]).filter(inside),nutritionDays:Object.values(cloudState.nutritionDays||{}).filter(inside),
+      fitnessRecords:(cloudState.fitnessRows||[]).filter(inside)});
+  }else return;
+  notify('Private period exported.');
+}
+function progressView(){
+  if(!progressDate)progressDate=ymd(new Date());
+  const w=progressWindow(),busy=progressBusy(),today=ymd(new Date()),summary=progressSummary(w),exportReady=progressCanExport(w);
+  const disabled=busy?'disabled':'';
+  return heading('My progress','Private review · '+(cloudState?.personal?.displayName||cloudState?.user?.displayName||'Your account'))+
+    '<div class="progress-toolbar"><div class="week-tabs progress-tabs">'+[['week','Week'],['month','Month']].map(([key,label])=>'<button data-action="progress-period" data-value="'+key+'" class="'+(progressPeriod===key?'active':'')+'" aria-pressed="'+(progressPeriod===key)+'" '+disabled+'>'+label+'</button>').join('')+'</div>'+
+    '<div class="progress-period-nav"><button class="icon-button" aria-label="Previous '+progressPeriod+'" data-action="progress-prev" '+(busy||w.start<='1900-01-01'?'disabled':'')+'>'+svg('previous')+'</button><div class="progress-period-title"><strong>'+esc(progressPeriodLabel(w))+'</strong>'+(w.end<w.periodEnd?'<span class="small muted">Through '+esc(progressDateLabel(w.end))+'</span>':'')+'</div><button class="icon-button" aria-label="Next '+progressPeriod+'" data-action="progress-next" '+(busy||w.periodEnd>=today?'disabled':'')+'>'+svg('next')+'</button></div>'+
+    '<div class="progress-date-row"><label><span class="small muted">Choose date</span><input id="progress-date" type="date" class="field" min="1900-01-01" max="'+today+'" value="'+progressDate+'" '+disabled+'></label><button class="button secondary" data-action="progress-today" '+disabled+'>Current '+progressPeriod+'</button></div></div>'+
+    (busy?'<p class="notice" role="status">Saving a private log. Progress updates when the save is confirmed.</p>':'')+
+    ((progressSourceStatus('fitness',w)==='cached'||progressSourceStatus('nutrition',w)==='cached')?'<p class="notice">Last confirmed personal data. Reconnect for an updated report.</p>':'')+
+    '<div class="stack"><div class="progress-overview">'+progressNutCard(summary.nutrition,w)+progressFitnessCard(summary.fitness,w)+'</div>'+
+    progressTrends(summary,w)+progressBodyCard(summary.fitness)+progressCheckIns(summary.fitness,w)+progressDailyHistory(summary,w)+
+    '<section class="card progress-card"><h2>Private period export</h2><p class="small muted">Download only your selected period. CSV contains daily summaries (including partial-status indicators); JSON contains your saved nutrition and fitness records and notes. These are separate from shared plan backups and are not import files.</p><div class="nutrition-actions"><button class="button secondary" data-action="progress-export" data-value="csv" '+(!exportReady?'disabled':'')+'>Export CSV</button><button class="button secondary" data-action="progress-export" data-value="json" '+(!exportReady?'disabled':'')+'>Export JSON</button></div>'+(exportReady?'':'<p class="small muted">Both private ranges must be confirmed online before downloading.</p>')+'</section></div>';
+}
+
 function readProfileForm(){
   return {displayName:$('profile-name').value,units:$('profile-units').value,
     dietaryPreferences:$('profile-food').value,fitnessGoals:$('profile-goals').value,
@@ -705,8 +978,8 @@ function settingsView(){
     (legacyAvailable?'<div class="legacy-note"><h3>Previous local version</h3><p class="small muted">The old device data has been preserved. Export it any time; it will not overwrite shared data unless you import it deliberately.</p><button class="button secondary" data-action="export-legacy">Export previous device backup</button></div>':'')+'</section>'+
     '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile, nutrition and fitness documents. Use only a trusted personal device. Profile, nutrition and fitness edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
 }
-function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,nutrition:nutritionView,fitness:fitnessView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',nutrition:'My nutrition',fitness:'My fitness',profile:'My profile',settings:'Settings'}[active]);}
-function switchTo(tab){active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}if(tab==='nutrition')watchNutritionDate();if(tab==='fitness')watchFitnessDate();render();statusDraw();window.scrollTo(0,0)}
+function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,nutrition:nutritionView,fitness:fitnessView,progress:progressView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',nutrition:'My nutrition',fitness:'My fitness',progress:'My progress',profile:'My profile',settings:'Settings'}[active]);}
+function switchTo(tab){if(tab==='progress'&&progressBusy()){notify('Wait for your private log to finish saving.');return;}active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}if(tab==='nutrition')watchNutritionDate();if(tab==='fitness')watchFitnessDate();if(tab==='progress')watchProgressDate();render();statusDraw();window.scrollTo(0,0)}
 function showRecipe(id,batchKey=''){
   openRecipe=id;openBatchKey=batchKey;
   scaledServings=batchKey?portionPlan().jobs.get(batchKey).servings:recipe(id).servings;
@@ -798,6 +1071,7 @@ function receiveCloud(next){
   if(previous?.user?.uid!==next.user?.uid||next.phase!=='ready')resetProfileForm();
   if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetNutritionUI();
   if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetFitnessUI();
+  if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetProgressUI();
   if(next.phase!=='ready'){
     if(DIALOG.open)DIALOG.close();
     sharedReady=false;plan=null;recipes=new Map();rotationId='';portionMemo=null;portionFingerprint='';dataFingerprint='';prefsFingerprint='';signedInUid='';state={...DEFAULTS,checks:{},cooked:{}};
@@ -814,7 +1088,7 @@ function receiveCloud(next){
       setPlan(p);rotationId=next.meta.rotationId;signedInUid=next.user?.uid||'';
       state={...DEFAULTS,startDate:next.meta.startDate,checks:{},cooked:{}};
       selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7);
-      active=['profile','nutrition','fitness'].includes(active)&&signedInUid===previous?.user?.uid?active:'today';sharedReady=true;uiError='';
+      active=['profile','nutrition','fitness','progress'].includes(active)&&signedInUid===previous?.user?.uid?active:'today';sharedReady=true;uiError='';
     }
     const data=JSON.stringify(next.weeks),pref=JSON.stringify(next.prefs),portion=JSON.stringify(next.portions||[]);
     let changed=isNew;
@@ -857,6 +1131,10 @@ function receiveCloud(next){
       JSON.stringify(previous?.fitnessRange)!==JSON.stringify(next.fitnessRange)||
       JSON.stringify(previous?.fitnessRows)!==JSON.stringify(next.fitnessRows)||
       JSON.stringify(previous?.personal)!==JSON.stringify(next.personal)))changed=true;
+    if(active==='progress'){
+      const keys=['online','nutritionStatus','nutritionError','nutritionSaving','nutritionRange','nutritionEntries','nutritionDays','nutritionGoalsStatus','nutritionGoals','goalsSaving','fitnessStatus','fitnessError','fitnessSaving','fitnessRange','fitnessRows','personal'];
+      if(keys.some(k=>JSON.stringify(previous?.[k])!==JSON.stringify(next[k])))changed=true;
+    }
     if(changed)render();
     statusDraw();
   }catch(e){
@@ -887,6 +1165,17 @@ document.addEventListener('click',async(e)=>{
     switch(a){
       case 'nav':switchTo(v);break;
       case 'nut-from-today':{const date=ymd(dateOf(selectedDay));if(date<=ymd(new Date())){active='nutrition';nutritionTab='day';changeNutritionDate(date);window.scrollTo(0,0);}break;}
+      case 'progress-period':if(['week','month'].includes(v))changeProgressDate(progressDate,v);break;
+      case 'progress-prev':shiftProgressPeriod(-1);break;
+      case 'progress-next':shiftProgressPeriod(1);break;
+      case 'progress-today':changeProgressDate(ymd(new Date()));break;
+      case 'progress-retry':if(['nutrition','fitness'].includes(v)){watchProgressDate(v);render();}break;
+      case 'progress-nutrition':progressOpenLog('nutrition',v,progressPeriod);break;
+      case 'progress-fitness':progressOpenLog('fitness',v,progressPeriod);break;
+      case 'progress-open-nut':progressOpenLog('nutrition',v);break;
+      case 'progress-open-fit':progressOpenLog('fitness',v);break;
+      case 'progress-checkin':progressOpenLog('fitness',v,'week');break;
+      case 'progress-export':progressExport(v);break;
       case 'fit-prev':changeFitnessDate(shiftNutritionDate(fitnessDate,-1));break;
       case 'fit-next':changeFitnessDate(shiftNutritionDate(fitnessDate,1));break;
       case 'fit-today':changeFitnessDate(ymd(new Date()));break;
@@ -973,7 +1262,10 @@ document.addEventListener('change',e=>{
   if(e.target.id==='trust-device'){const b=$('google-login');if(b)b.disabled=!e.target.checked;return;}
   if(!sharedReady)return;
   try{
-    if(e.target.id==='fitness-date')changeFitnessDate(e.target.value);
+    if(e.target.id==='progress-date')changeProgressDate(e.target.value);
+    else if(e.target.id==='progress-trend'){if(PROGRESS_TRENDS.some(([key])=>key===e.target.value)){progressTrend=e.target.value;render();}}
+    else if(e.target.id==='progress-exercise'){progressExercise=e.target.value;render();}
+    else if(e.target.id==='fitness-date')changeFitnessDate(e.target.value);
     else if(e.target.id==='fit-template-session'||e.target.id==='fit-template-exercise'){
       if(fitnessEditor&&fitnessCanEdit()&&e.target.value){captureFitnessDraft();const key=e.target.id==='fit-template-exercise'?'exercise':fitnessEditor.kind==='strength'?'workout':'planned';fitnessDraft[key]=e.target.value;render();}
     }
@@ -1070,7 +1362,7 @@ async function primeWorker(){
       if(!worker)return Promise.resolve(false);
       return new Promise(resolve=>{
         const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false)},250);
-        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.5.0')};
+        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.6.0')};
         try{worker.postMessage('GET_VERSION',[channel.port2])}catch{clearTimeout(timer);resolve(false)}
       });
     }
@@ -1096,7 +1388,7 @@ async function primeWorker(){
     let localPlan=bundled;
     if(oldPlan){try{localPlan=validatePlan(oldPlan)}catch{notify('The previous imported plan was invalid. The original is available.');}}
     if(legacyAvailable)legacy={plan:localPlan,state:cleanState(oldState)};
-    const {makeCloud}=await import('./firebase-sync.js?v=2.5.0');
+    const {makeCloud}=await import('./firebase-sync.js?v=2.6.0');
     cloud=await makeCloud({onChange:receiveCloud,onError:msg=>{uiError=msg;notify(msg);if(!sharedReady)renderGate();}});
   }catch(e){
     cloudState={phase:'error',message:'Could not load Firebase or the app files. Check your connection and reload. '+e.message};renderGate();

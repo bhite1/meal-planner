@@ -1,8 +1,57 @@
-# Meal Planner · Version 2.5 (Phase 4)
+# Meal Planner · Version 2.6 (Phase 5)
 
-The existing shared Meal Planner with private Google-account profiles, nutrition diaries, and now fitness tracking.
+The shared Meal Planner plus private Google-account profiles, nutrition diaries, fitness logs and a combined personal progress dashboard.
 
 **Live URL:** https://bhite1.github.io/meal-planner/
+
+## Version 2.6 — Phase 5: private progress review
+
+### Upgrade from the working v2.5 installation
+
+**No Firestore Rules update is needed.** Keep the working Phase 4 Rules. The dashboard reads the existing authenticated user's records; it creates no new collection or document, and does not write aggregated health data.
+
+1. Upload **meal-planner-v2.6-phase5.zip** to the root of the existing GitHub Codespace repository. Back up any uncommitted changes first.
+2. Run:
+
+```bash
+git status
+unzip -o meal-planner-v2.6-phase5.zip
+rm meal-planner-v2.6-phase5.zip
+git add app.js index.html styles.css sw.js README.md
+git commit -m "Version 2.6: private progress dashboard"
+git push origin main
+```
+
+3. Wait for GitHub Pages to finish deploying and reopen the PWA online. Both users should reload their installed app. No reset, plan import, or data migration is required.
+4. Open the new **Progress** tab. Today's meals, shared Plan, Shop, Cook, Recipes, Nutrition, Fitness, Profile, and Settings continue to use their existing storage.
+
+### Progress dashboard
+
+- **Week / Month:** Monday–Sunday weeks and calendar months, with previous/next controls, a date picker and a current-period shortcut. Current periods count only dates through today. The report can be reviewed independently of the current shared meal rotation.
+- **Nutrition:** complete versus logged day count; calorie, protein, carbohydrate and fat averages for complete diaries with known values for each respective nutrient. The same daily-total override behavior applies. Current personal nutrition references are displayed only if already saved, not assumed historical targets or limits.
+- **Activity & recovery:** actual gym-session and strength days, gym/cardio minutes, average steps, sleep and water; optional saved personal fitness goals and weekly planned gym days are shown for context. Missing numbers are excluded, not treated as zero.
+- **Weight & measurements:** latest and average weight, signed first-to-last weight and waist changes, and latest recorded circumference measurements and changes within the selected period. A change requires at least two measurements. No weight-loss forecasts, automatic dietary prescriptions, health scores or inferred body-composition changes.
+- **Trends:** choose weight, waist, calories, protein, carbs, fat, gym/cardio minutes, steps, sleep, water or heaviest recorded actual set load by exercise. Missing observations leave gaps; actual zeros are visible. Body-measurement and exercise-load dot plots label their observed-range axes. Nutrition and activity bar charts use a zero-based scale. Each chart has a data-values disclosure. Strength charts only use loads from completed sets with positive recorded repetitions; compare like exercises/equipment and rep ranges. Existing Profile unit preferences apply.
+- **Weekly check-ins:** review previously saved notes in the combined dashboard, and open the original Fitness weekly review to edit or create a check-in.
+- **Daily history:** adjacent buttons for Nutrition and Fitness jump directly to the respective private log on that date. Existing unfinished forms are preserved unless the user explicitly accepts discarding one when changing the relevant date/view.
+- **Private period exports:** CSV contains daily summaries, nutrition completion flags, activity status, gym/cardio minutes, steps, sleep, water, weight/waist in the displayed units, and counts/indicators for exercise and measurement records. JSON contains the actual saved records, day completion statuses and notes in storage units, limited to the selected dates through today. Exact full-intake and exercise details remain in JSON. These are local downloads, not shared backups or full-history exports, and cannot be imported as meal plans. Both sources must be server-confirmed online, with no pending private save, before export. Protect downloaded personal files.
+
+### Reuse of existing privacy and sync
+
+The dashboard uses the same two nutrition queries and single fitness query that the original tabs already use, along with the previously loaded private references and profile. It does not add concurrent duplicate listeners, requests for unbounded historical ranges, external chart services, paid dependencies, Firestore paths or rules. Moving between views on the same watched date range reuses the existing listeners. Changing to another month/week window replaces the bounded queries as before.
+
+Each source is shown only after confirmation for the exact requested query window; a slow or unavailable nutrition query does not hide already confirmed fitness results, and vice versa. Last confirmed current-window data is marked as such offline, with export disabled. New ranges require server confirmation and may take a moment. The dashboard's date and metric selections are cleared on account changes or sign-out. No personal information is added to shared exports or meals, and the local trusted-device cache behavior remains unchanged.
+
+### Post-deployment checks
+
+- Confirm both users retain their existing meal rotation, portions, grocery/cooking checks, nutrition logs, fitness records and profile.
+- Open Progress under each account and compare its Week / Month totals to the matching Nutrition and Fitness views. Check complete days, partial logs, missing values, zeros, date navigation, optional references, units and weekly notes.
+- Select trend metrics and exercise, open day shortcuts, and test downloading a private CSV/JSON for a known date range. Verify an export contains only the active account's selected-period records. Keep those downloaded files private.
+- Verify account switching, read-only last-confirmed offline reports, new-range loading, and retry of one unavailable source. Shared checkmarks still synchronize offline.
+
+All local UI regression suites, the Phase 5 dashboard test, and simulated Firebase tests passed. Real browser rendering and production Firebase were unavailable in this workspace, so validate the deployed PWA on your devices.
+
+## Historical Phase 4 installation notes (already deployed)
 
 ## Version 2.5 — Phase 4: private personal fitness journal
 

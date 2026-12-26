@@ -102,3 +102,60 @@
 .fitness-history-group summary{font-weight:650;cursor:pointer;overflow-wrap:anywhere;padding:4px 0;min-height:32px}
 .fitness-history-group .fitness-details{margin-top:10px}
 .fitness-strength-history{width:100%}
+
+/* Phase 5: private progress report */
+.progress-toolbar{display:grid;gap:10px;margin:0 0 16px}
+.progress-tabs{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.progress-period-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:8px}
+.progress-period-title{display:grid;gap:3px;text-align:center;min-width:0}
+.progress-date-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.progress-date-row label{display:grid;gap:3px;min-width:0}
+.progress-date-row .field{min-width:0}
+.progress-card{display:grid;gap:14px;min-width:0}
+.progress-overview{display:grid;gap:12px;align-items:start}
+.progress-head{flex-wrap:wrap;gap:8px}
+.progress-status{font-size:11px}
+.progress-summary-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px}
+.progress-summary-row strong{font-size:17px;font-variant-numeric:tabular-nums}
+.progress-metrics{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.progress-metric{display:grid;gap:4px;min-width:0;background:var(--soft);border-radius:13px;padding:11px}
+.progress-metric strong{font-size:22px;font-weight:750;letter-spacing:-.5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.progress-reference{border-top:1px solid var(--border);padding-top:9px;display:grid;gap:5px}
+.progress-measurements{display:grid;gap:0}
+.progress-measurement{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:baseline;border-bottom:1px solid var(--border);padding:9px 0;font-size:14px}
+.progress-measurement>span:first-child{overflow-wrap:anywhere;min-width:0}
+.progress-chart{display:grid;gap:10px;margin:0;min-width:0}
+.progress-axis-label{padding-left:4px}
+.progress-plot-layout{display:grid;grid-template-columns:minmax(42px,auto) minmax(0,1fr);gap:6px;align-items:stretch}
+.progress-y-axis{display:flex;flex-direction:column;justify-content:space-between;min-width:0;text-align:right;font-variant-numeric:tabular-nums;font-size:11px}
+.progress-plot{height:170px;position:relative;display:grid;grid-template-columns:repeat(var(--plot-cols),minmax(0,1fr));gap:2px;align-items:stretch;border-bottom:1px solid var(--border);border-top:1px solid var(--border);background:linear-gradient(to bottom,transparent calc(50% - .5px),var(--border) calc(50% - .5px),var(--border) calc(50% + .5px),transparent calc(50% + .5px))}
+.progress-plot-col{position:relative;min-width:0;height:100%}
+.progress-bar{position:absolute;bottom:0;left:12%;right:12%;border-radius:4px 4px 0 0;background:var(--accent);min-height:1px}
+.progress-dot{position:absolute;left:50%;width:7px;max-width:100%;height:7px;border-radius:50%;background:var(--accent);transform:translate(-50%,50%)}
+.progress-x-axis{display:grid;grid-template-columns:repeat(var(--plot-cols),minmax(0,1fr));gap:2px;text-align:center;font-size:10px;line-height:1.2;min-width:0}
+.progress-x-axis>span{min-width:0;white-space:nowrap}
+.progress-empty{padding:24px 8px;background:var(--soft);border-radius:12px;text-align:center}
+.progress-details summary{cursor:pointer;font-weight:650;min-height:32px;padding:5px 0}
+.progress-value-list{display:grid;gap:0}.progress-value-list>div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}
+.progress-history{display:grid;gap:8px}
+.progress-history-day{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:11px}
+.progress-history-day h3{font-size:14px}
+.progress-history-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.progress-log-link{display:grid;gap:3px;text-align:left;align-content:start;padding:9px 10px;min-width:0;min-height:58px;background:var(--soft);border-radius:11px;overflow-wrap:anywhere}
+.progress-log-link strong{display:flex;justify-content:space-between;align-items:center;gap:3px;font-size:14px}
+.progress-log-link .chev{line-height:1}
+@media(min-width:760px){.progress-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.progress-plot{height:208px}}
+@media(max-width:480px){
+ .bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .nav-btn{font-size:10px}
+ .progress-period-nav{grid-template-columns:40px minmax(0,1fr) 40px}
+ .progress-period-nav .icon-button{width:40px;height:44px}
+ .progress-date-row{gap:6px}
+ .progress-date-row .button{font-size:12px;padding-inline:8px}
+ .progress-metric{padding:9px}.progress-metric strong{font-size:19px}
+ .progress-plot{height:142px}.progress-y-axis,.progress-x-axis{font-size:10px}
+ .progress-plot,.progress-x-axis{gap:1px}
+}
+.progress-x-axis>span:first-child{justify-self:start}
+.progress-x-axis>span:last-child{justify-self:end}
+.progress-x-axis>span:not(:first-child):not(:last-child){justify-self:center}
