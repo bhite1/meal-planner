@@ -13,6 +13,7 @@ import { firebaseConfig } from "./firebase-config.js";
 // or edit the household. No email allowlist is included in public code.
 const HOUSEHOLD = "meal-planner";
 const TRUST_KEY = "meal-planner.v2.last-authorized-uid";
+const MEAL_KEY = /^d([0-9]|[12][0-9]|3[0-4])-(b|l|d|s([0-9]|1[0-4]))$/;
 const PLAN_LIMIT = 700000; // bytes, below Firestore's 1 MiB document limit
 const keyOK = (x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(x) &&
   !["__proto__","prototype","constructor"].includes(x);
@@ -95,6 +96,9 @@ export async function makeCloud({ onChange, onError }) {
   const weeksRef = rotation => collection(db,"households",HOUSEHOLD,"rotations",rotation,"weeks");
   const weekRef = (rotation,week) => doc(db,"households",HOUSEHOLD,"rotations",rotation,"weeks",String(week));
   const memberRef = uid => doc(db,"households",HOUSEHOLD,"members",uid);
+  const portionsRef = rotation => collection(db,"households",HOUSEHOLD,"rotations",rotation,"portions");
+  const portionRef = (rotation,uid,key) => doc(db,"households",HOUSEHOLD,"rotations",rotation,"portions",uid+"_"+key);
+  let portionUnsub, portionGeneration=0, portions=[], portionStatus="loading", portionError="", portionPending=false;
   let user = null, epoch = 0, verified = false, meta = null, weekRows = {}, prefs = profileFrom(null);
   const personalRef = uid => doc(db,"households",HOUSEHOLD,"members",uid,"personal","profile");
   let personalUnsub, personalGeneration=0, personal=null, personalStatus="loading",
@@ -104,7 +108,7 @@ export async function makeCloud({ onChange, onError }) {
   let homePending = false, weeksPending = false, prefsPending = false, inflight = 0;
   let mutationIssue = "", setupBusy = false;
   const still = n => n === epoch;
-  function pending(){return homePending || weeksPending || prefsPending || personalSaving || inflight>0;}
+  function pending(){return homePending || weeksPending || prefsPending || personalSaving || portionPending || inflight>0;}
   function emit(){
     let status = "Connecting";
     if (mutationIssue) status = "Sync issue";
@@ -116,20 +120,50 @@ export async function makeCloud({ onChange, onError }) {
       meta:phase==="ready"?meta:null,weeks:phase==="ready"?weekRows:{},prefs,status,pending:pending(),
       setupBusy,online:navigator.onLine,mutationIssue,prefsLoaded:prefsServer||verified,
       personal:verified&&personalStatus==="ready"?personal:null,
-      personalStatus,personalError,personalSaving,personalExists});
+      personalStatus,personalError,personalSaving,personalExists,
+      portions:phase==="ready"?portions:[],portionStatus,portionError});
   }
   function stopPersonal(){
     personalUnsub?.(); personalUnsub=undefined; personalGeneration++;
     personal=null; personalStatus="loading"; personalError="";
     personalExists=false; personalSaving=false;
   }
+  function stopPortions(){
+    portionUnsub?.();portionUnsub=undefined;portionGeneration++;
+    portions=[];portionStatus="loading";portionError="";portionPending=false;
+  }
+  function listenPortions(n,rotation){
+    stopPortions();
+    const g=portionGeneration;
+    const current=()=>still(n)&&g===portionGeneration&&verified&&activeRotation===rotation;
+    portionUnsub=onSnapshot(portionsRef(rotation),{includeMetadataChanges:true},snap=>{
+      if(!current())return;
+      const rows=[];
+      for(const ds of snap.docs){
+        const p=ds.data();
+        if(typeof p.uid!=="string"||!p.uid||typeof p.mealKey!=="string"||!MEAL_KEY.test(p.mealKey)||
+          ds.id!==p.uid+"_"+p.mealKey||!Number.isInteger(p.quarters)||p.quarters<0||p.quarters>16)continue;
+        rows.push({uid:p.uid,mealKey:p.mealKey,quarters:p.quarters});
+      }
+      // Sort so metadata-only snapshots never spuriously rerender the UI.
+      portions=rows.sort((a,b)=>(a.uid+"_"+a.mealKey).localeCompare(b.uid+"_"+b.mealKey));
+      portionStatus=snap.metadata.fromCache?"cached":"ready";
+      portionError="";portionPending=snap.metadata.hasPendingWrites;emit();
+    },error=>{
+      if(!current())return;
+      portions=[];portionStatus="error";portionPending=false;
+      portionError=error?.code==="permission-denied"?"Publish the Phase 2 Firestore rules to enable portion editing.":"Could not load shared portions. Reconnect and retry.";
+      emit();
+    });
+  }
   function stop(){
+    stopPortions();
     stopPersonal();
     homeUnsub?.(); weeksUnsub?.(); prefsUnsub?.();
     homeUnsub=weeksUnsub=prefsUnsub=undefined;
   }
   function stopWeeks(){
-    weeksUnsub?.(); weeksUnsub=undefined; activeRotation=""; weekRows={};
+    stopPortions(); weeksUnsub?.(); weeksUnsub=undefined; activeRotation=""; weekRows={};
     weeksLoaded=weeksServer=weeksPending=false;
   }
   function denied(error) {
@@ -147,6 +181,7 @@ export async function makeCloud({ onChange, onError }) {
   }
   function listenWeeks(n,rotation,count) {
     stopWeeks(); activeRotation=rotation;
+    listenPortions(n,rotation);
     weeksUnsub=onSnapshot(weeksRef(rotation),{includeMetadataChanges:true},snap=>{
       if(!still(n)||activeRotation!==rotation)return;
       const next={};
@@ -274,7 +309,7 @@ export async function makeCloud({ onChange, onError }) {
   function ensureSetup(){
     if(!user||!verified||phase!=="setup")throw new Error("Wait until Firebase confirms that setup is needed.");
   }
-  function queueWrite(ref,data) {
+  function queueWrite(ref,data,isolated=false) {
     const n=epoch; inflight++; mutationIssue="";
     // setDoc with merge=true merges individual nested map entries; even
     // different grocery checks in the same week cannot overwrite each other.
@@ -288,7 +323,7 @@ export async function makeCloud({ onChange, onError }) {
       inflight=Math.max(0,inflight-1);
       mutationIssue=authMessage(error);
       onError("Change wasn't saved: "+mutationIssue);
-      if(error.code==="permission-denied")denied(error);else emit();
+      if(error.code==="permission-denied"&&!isolated)denied(error);else emit();
     });
     return promise;
   }
@@ -335,6 +370,16 @@ export async function makeCloud({ onChange, onError }) {
     retry: () => begin(auth.currentUser),
     retryPersonal: () => {assertReady(); if(!personalSaving)listenPersonal(epoch,user.uid);},
     savePersonal,
+    retryPortions: () => {assertReady();listenPortions(epoch,meta.rotationId);},
+    setPortion: (mealKey,quarters) => {
+      assertReady();
+      if(portionStatus!=="ready"&&portionStatus!=="cached")throw new Error("Wait for shared portions to load.");
+      if(typeof mealKey!=="string"||!MEAL_KEY.test(mealKey)||!Number.isInteger(quarters)||quarters<0||quarters>16)throw new Error("Invalid portion.");
+      // A syntactically valid key must also exist in the active plan.
+      const m=MEAL_KEY.exec(mealKey),day=JSON.parse(meta.planJson).days[Number(m[1])];
+      if(!day||(m[2].startsWith("s")&&Number(m[3])>=day.snacks.length))throw new Error("This meal is not in the current plan.");
+      return queueWrite(portionRef(meta.rotationId,user.uid,mealKey),{uid:user.uid,mealKey,quarters},true);
+    },
     initialize: (plan,date,seed) => writeRotation(plan,date,seed,null),
     replace: (plan,date,seed) => writeRotation(plan,date,seed,meta?.rotationId),
     setCheck: (w,id,value) => updateWeek(w,"checks",{[id]:value}),

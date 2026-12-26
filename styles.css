@@ -34,3 +34,17 @@
 .profile-form .button{width:100%}
 .profile-form textarea:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 @media(max-width:370px){.bottom-nav{gap:1px;padding-left:4px;padding-right:4px}.nav-btn{font-size:10px;padding-left:1px;padding-right:1px}.nav-btn svg{width:21px;height:21px}}
+
+/* Phase 2: personal planned portions and recipe nutrition. */
+.meal-entry{padding:8px 0 13px;border-bottom:1px solid var(--border)}
+.meal-entry:last-child{border-bottom:0}.meal-entry .meal-row{border-bottom:0;padding-bottom:6px}
+.meal-portion-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:3px 0 8px;flex-wrap:wrap}
+.portion-picker{flex:1;min-width:145px}.portion-picker .field{display:block;margin-top:3px;font-size:14px;min-height:44px}
+.portion-summary{display:grid;gap:3px;text-align:right}
+.macro-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 10px}
+.macro-grid>div{background:var(--soft);border-radius:12px;padding:8px 10px;display:grid;gap:2px;min-width:0}
+.macro-grid>div .small{color:var(--muted)}.macro-grid strong{font-size:16px;font-variant-numeric:tabular-nums}
+.hero .macro-grid>div{background:#ffffff16}.hero .macro-grid>div .small{color:var(--heroText)}.hero .macro-grid{margin:15px 0}
+.macro-missing{display:block;opacity:.8;margin-bottom:10px}
+.portion-notice{display:grid;gap:8px;margin:10px 0}.batch-note{padding:8px 0 12px}
+@media(max-width:370px){.portion-summary{text-align:left}.macro-grid>div{padding:7px 5px}}

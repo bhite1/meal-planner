@@ -1,8 +1,58 @@
-# Meal Planner · Version 2.2 (Phase 1)
+# Meal Planner · Version 2.3 (Phase 2)
 
 The existing four-week meal planner, upgraded with Firebase Authentication (Google sign-in), Cloud Firestore shared storage, and persistent offline caching.
 
 **Live URL:** https://bhite1.github.io/meal-planner/
+
+## Version 2.3 — Phase 2: shared recipe nutrition and individual planned portions
+
+### Upgrade a working v2.2 (Phase 1) installation
+
+1. Keep a private backup of the active Firebase rules. In the existing Firebase Console project, open Firestore Database → Rules and publish the separately supplied **firestore-phase2.rules.txt**. It preserves every Phase 1 and legacy permission and adds only the rotation-scoped shared planned-portions collection.
+2. Upload **meal-planner-v2.3-phase2.zip** to the root of the existing GitHub Codespace. Do not upload the private rules file, fitness spreadsheet or nutrition document to the public repo. Back up any uncommitted changes.
+3. Run:
+
+```bash
+git status
+unzip -o meal-planner-v2.3-phase2.zip
+rm meal-planner-v2.3-phase2.zip
+git add app.js firebase-sync.js index.html styles.css sw.js README.md PLAN-FORMAT.md
+git commit -m "Version 2.3: recipe nutrition and personal planned portions"
+git push origin main
+```
+
+4. Wait for GitHub Pages to finish deploying. Open or reload the PWA online; close and reopen the installed app if necessary. Do not clear website data, reinitialize the household or start a new rotation. No plan import is needed. Both accounts should upgrade before using portion editing, since older clients do not understand adjusted quantities.
+
+### New functionality
+
+- **Today:** each signed-in user selects their own planned amount for breakfast, lunch, dinner or each snack (0–4 original recipe portions in quarter-portion increments). Zero means not joining that meal; it is not a nutrition recommendation. The other household member's planned amount and total are visible so you can plan one combined meal. No change is recorded as actual intake.
+- **Today / Plan:** individual planned calorie and macro estimates update automatically; the weekly view shows the signed-in user's planned calorie average. The existing personal display target and original recipe calorie estimates are unchanged.
+- **Recipes:** per-portion calories, protein, carbohydrates and fat; scaled recipe totals and ingredients in the recipe dialog. Temporary recipe scaling still does not change shopping.
+- **Cook:** scheduled batches scale to the combined planned portions, including meals eaten as leftovers on a later date. Opening a cooking batch starts the recipe dialog at its calculated size. If a batch was already prepared, review the portions and available leftovers before changing shopping or cooking; checkmarks are intentionally not changed.
+- **Shop:** calculated from the scaled batches on their cook dates and the combined breakfast/snack portions on the selected week. Safeway search links, copying, hiding and checking groceries work as before. Review checked quantities after changes, since a checkmark does not indicate a fixed quantity purchased.
+- **Profile:** Phase 1 profiles and legacy preferences work unchanged. No profiles or personal fitness goals are shared by this feature.
+
+### How quantities are calculated
+
+Every existing meal defaults to one original recipe portion per person, preserving the previous grocery quantities and original daily calories. Main meals use the plan's original first-in-first-out batch allocation, including batches that span weeks. Adjusted demand scales each original cooking batch; intentionally unused stock in an imported plan is retained. If a default meal was supplied by more than one batch, adjusted demand is shared proportionally across the original allocations. No changes are made to the underlying recipe amounts or cook schedule. Fractional batches can be inconvenient to prepare: use the displayed ingredient amounts as estimates, review practical package sizes and adjust manually where appropriate.
+
+### Nutrition estimates
+
+The existing public ingredient catalog contains 72 generic ingredient types. The app supplies rough protein, carbohydrate and fat estimates for known ingredient IDs only when the ingredient name, measurement unit and existing calorie value also match. All existing 35 recipes have estimates. The amounts are manually approximated from typical food composition, not a verified extraction of individual USDA records or specific brand labels. The original calorie estimates are retained exactly; macro energy may not reconcile exactly with them. Verify product-specific values against labels, or use [USDA FoodData Central](https://fdc.nal.usda.gov/food-search/) to find matching food and units and [FDA serving-size guidance](https://www.fda.gov/food/nutrition-facts-label/serving-size-nutrition-facts-label). For new ingredients, supply all three per-unit macro fields in a plan import; if a recipe has an ingredient without macro values, the macro totals show unavailable rather than making up a zero. See PLAN-FORMAT.md.
+
+### Storage, privacy, and backward compatibility
+
+- Individual planned portions are intentionally shared household meal logistics, not private nutrition records. The path is `households/meal-planner/rotations/{rotationId}/portions/{uid}_{mealKey}`; both allowlisted verified Google users can read them and only the current authenticated UID can create/update its own portion document. One document per meal and UID avoids overwrites from another user or meal.
+- Phase 1 personal profiles and earlier preferences remain UID-private. No food intake or health logs are added. The original household plan and week documents use their existing schemas unchanged.
+- The portion listener is isolated from the original household listeners. If rules are not updated, it reports an error and displays original quantities; the existing planner remains usable. When offline, cached portion quantities are labeled and may be stale or incomplete; queued changes synchronize when connected. Changes to different meals/members merge as separate documents.
+- Portions belong to the current rotation. Starting a new rotation or importing a plan/backup resets them to one per person and old writes cannot affect the new rotation. The existing shared backup still exports the plan, start date, shopping and cooked checkmarks; it does not restore individual portion records. The private profile remains unchanged.
+- The service worker cache version is updated. The public bundle does not include the allowlist, private rules, or personal template source files.
+
+### Verify after deployment
+
+With both Google accounts, check the existing rotation, checked groceries, cooking status and profiles are still present. On Today, have one account change a lunch to 1.5 portions; the other should see its own unchanged portion plus the combined 2.5 portions. For a leftovers day, verify Cook scales the earlier batch and Shop adds the correct ingredient amount to its cooking week. Verify a temporary recipe scale does not change grocery quantities. Reset the selections to one each and confirm all original amounts return. Compare an offline edit after reconnecting, check two different meals concurrently, and verify a new rotation is isolated. Review checked quantities after each change. In the Firebase Rules Playground or emulator, test owner-only writes, denial of malformed or unauthorized writes, correct shared reads and Phase 1 private-read restrictions. Local tests exercise app logic and simulated Firebase; live rules/browser verification must be performed after deployment.
+
+## Historical Phase 1 installation notes (already deployed)
 
 ## Version 2.2 — Phase 1: personal profiles
 

@@ -2,9 +2,14 @@
 const $=(id)=>document.getElementById(id);
 const CONTENT=$('content'), DIALOG=$('recipe-dialog');
 const KEY='meal-planner.state.v1', customKey='meal-planner.plan.v1';
+// Estimated grams per original ingredient unit; exact signature match only.
+// Generic composition approximations; not manufacturer-verified.
+const MACRO_REFERENCE=Object.freeze({"chicken":["Chicken breast","lb",550,102.0,0.0,15.0],"turkey":["Ground turkey (93% lean)","lb",680,86.0,0.0,36.0],"beef":["Lean ground beef","lb",700,90.0,0.0,38.0],"steak":["Thin-sliced lean beef","lb",720,90.0,0.0,40.0],"salmon":["Salmon fillets","lb",900,90.0,0.0,60.0],"shrimp":["Peeled shrimp","lb",390,91.0,1.0,3.0],"sausage":["Dairy-free Italian sausage","lb",1150,65.0,6.0,97.0],"pepper":["Bell peppers","each",35,1.0,8.0,0.0],"onion":["Onions","each",45,1.0,11.0,0.0],"spinach":["Baby spinach","oz",7,0.8,1.0,0.1],"tomato":["Cherry tomatoes","pint",80,4.0,17.0,1.0],"broccoli":["Broccoli florets","lb",155,13.0,30.0,2.0],"avocado":["Avocados","each",240,3.0,13.0,22.0],"garlic":["Garlic","clove",4,0.2,1.0,0.0],"ginger":["Fresh ginger","tbsp",5,0.1,1.0,0.0],"carrot":["Carrots","lb",185,4.0,43.0,1.0],"zucchini":["Zucchini","each",35,2.5,6.0,0.6],"cabbage":["Small cabbage","head",180,9.0,42.0,1.0],"lime":["Limes","each",20,0.5,7.0,0.1],"lemon":["Lemons","each",20,0.6,7.0,0.2],"romaine":["Romaine lettuce","head",100,7.0,20.0,1.0],"sweetpotato":["Sweet potatoes","lb",390,7.0,91.0,0.3],"greenbean":["Green beans","lb",140,8.0,32.0,1.0],"cucumber":["Cucumbers","each",30,1.5,7.0,0.2],"apple":["Apples","each",95,0.5,25.0,0.3],"banana":["Bananas","each",105,1.3,27.0,0.4],"orange":["Oranges","each",70,1.3,17.0,0.2],"berries":["Berries (fresh or frozen)","cup",80,1.0,19.0,0.5],"rice":["Rice (dry)","cup",675,13.0,148.0,1.5],"pasta":["Pasta (dry)","oz",100,3.5,21.0,0.5],"bread":["Dairy-free whole-grain bread","slice",90,4.0,16.0,1.0],"roll":["Dairy-free rolls","each",160,5.0,29.0,3.0],"bun":["Dairy-free burger buns","each",150,5.0,28.0,2.0],"tortilla":["Corn tortillas","each",60,1.5,12.0,0.8],"pita":["Dairy-free pita","each",165,5.5,33.0,1.0],"granola":["Dairy-free granola","cup",440,10.0,64.0,16.0],"cereal":["Whole-grain cereal","cup",160,4.0,33.0,1.0],"oats":["Rolled oats (dry)","cup",300,10.0,54.0,5.0],"coconut":["Full-fat coconut milk (13.5 oz)","can",700,7.0,11.0,70.0],"blackbeans":["Black beans (15 oz, drained)","can",330,21.0,60.0,1.5],"kidneybeans":["Kidney beans (15 oz, drained)","can",330,22.0,60.0,1.5],"corn":["Corn (15 oz, drained)","can",300,10.0,65.0,4.0],"tomatoes":["Diced tomatoes (14.5 oz)","can",90,4.0,18.0,0.8],"crushed":["Crushed tomatoes (14.5 oz)","can",110,5.0,22.0,0.8],"chickpeas":["Chickpeas (15 oz, drained)","can",350,18.0,57.0,6.0],"tomatosauce":["Tomato sauce (15 oz)","can",110,5.0,23.0,0.7],"marinara":["Dairy-free marinara","oz",17,0.5,2.5,0.6],"pesto":["Dairy-free pesto","oz",130,2.0,2.0,13.0],"salsa":["Salsa","cup",70,3.0,14.0,0.5],"yogurt":["Coconut yogurt, unsweetened","cup",160,1.0,9.0,13.0],"milk":["Fortified unsweetened coconut milk beverage","cup",45,0.0,1.0,4.5],"egg":["Eggs","each",72,6.3,0.4,4.8],"hummus":["Hummus","tbsp",30,1.0,2.5,1.8],"pb":["Peanut butter","tbsp",95,4.0,3.5,8.0],"almond":["Almonds","oz",165,6.0,6.0,14.0],"trail":["Dairy-free trail mix","oz",145,4.0,13.0,9.0],"protein":["Dairy-free protein powder","scoop",120,22.0,4.0,2.0],"oil":["Olive or avocado oil","tbsp",120,0.0,0.0,13.5],"soy":["Soy sauce","tbsp",10,1.5,0.8,0.0],"honey":["Honey","tbsp",64,0.0,17.0,0.0],"teriyaki":["Dairy-free teriyaki sauce","tbsp",25,0.7,5.5,0.0],"sugar":["Brown sugar","tbsp",48,0.0,12.0,0.0],"cornstarch":["Cornstarch","tbsp",30,0.0,7.5,0.0],"mustard":["Mustard","tbsp",10,0.5,1.0,0.5],"curry":["Curry powder","tbsp",20,0.9,3.5,1.0],"taco":["Dairy-free taco seasoning","tbsp",20,0.5,4.0,0.5],"chili":["Chili powder","tbsp",20,0.9,3.8,0.9],"cumin":["Ground cumin","tsp",8,0.4,0.9,0.5],"garam":["Garam masala","tbsp",18,0.6,3.0,0.7],"oregano":["Dried oregano","tsp",3,0.1,0.7,0.04],"salt":["Salt","tsp",0,0.0,0.0,0.0],"blackpepper":["Black pepper","tsp",5,0.2,1.3,0.1]});
+const MACRO_KEYS=["proteinPerUnit","carbsPerUnit","fatPerUnit"];
 const DEFAULTS={startDate:'',checks:{},cooked:{},hideChecked:false,dailyTarget:2000};
 let state={...DEFAULTS},plan,recipes=new Map(),active='today',selectedDay=0,week=0,recipeFilter='main',search='',openRecipe='',scaledServings=1,toastTimer;
 let cloud=null,cloudState=null,sharedReady=false,rotationId='',dataFingerprint='',prefsFingerprint='',legacy=null,legacyAvailable=false,bundled=null,uiError='',signedInUid='';
+let openBatchKey='',portionMemo=null,portionFingerprint='';
 let profileDraft=null,profileBase=null,profileNotice='';
 const icons={
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -39,6 +44,14 @@ function validatePlan(p){
   if(!p.items||typeof p.items!=='object'||Array.isArray(p.items))fail('Missing ingredient catalog.');
   const entries=Object.entries(p.items);if(!entries.length||entries.length>500)fail('Ingredient catalog must contain 1–500 entries.');
   for(const [id,i] of entries){if(!idok(id)||!i||!['name','unit','category'].every(k=>typeof i[k]==='string'&&i[k].trim()&&i[k].length<=150)||!Number.isFinite(i.kcalPerUnit)||i.kcalPerUnit<0)fail('Invalid ingredient: '+id)}
+  for(const [id,i] of entries){
+    const provided=MACRO_KEYS.filter(k=>Object.hasOwn(i,k));
+    if(provided.length&& (provided.length!==3||!MACRO_KEYS.every(k=>Number.isFinite(i[k])&&i[k]>=0&&i[k]<=100000)))fail('Invalid macro estimates for ingredient: '+id);
+    if(!provided.length&&Object.hasOwn(MACRO_REFERENCE,id)){
+      const [name,unit,kcal,...values]=MACRO_REFERENCE[id];
+      if(i.name===name&&i.unit===unit&&i.kcalPerUnit===kcal)MACRO_KEYS.forEach((k,j)=>i[k]=values[j]);
+    }
+  }
   if(!Array.isArray(p.recipes)||p.recipes.length<1||p.recipes.length>500)fail('Missing or oversized recipe list.');
   const seen=new Set(), lookup=new Map();
   for(const r of p.recipes){
@@ -68,35 +81,123 @@ function validatePlan(p){
   if(!Array.isArray(p.preferences)||p.preferences.some(x=>typeof x!=='string'||x.length>160))p.preferences=[];
   return p;
 }
-function setPlan(p){plan=validatePlan(p);recipes=new Map(plan.recipes.map(r=>[r.id,r]));$('plan-title').textContent=plan.title;week=clamp(week,0,Math.ceil(plan.days.length/7)-1);selectedDay=clamp(selectedDay,0,plan.days.length-1)}
+function setPlan(p){portionMemo=null;plan=validatePlan(p);recipes=new Map(plan.recipes.map(r=>[r.id,r]));$('plan-title').textContent=plan.title;week=clamp(week,0,Math.ceil(plan.days.length/7)-1);selectedDay=clamp(selectedDay,0,plan.days.length-1)}
 function recipe(id){return recipes.get(id)}
 function dailyCal(d){return [d.breakfast,d.lunch,d.dinner,...d.snacks].reduce((a,id)=>a+recipe(id).calories,0)}
+function mealEntries(d,n){
+  return [{key:'d'+n+'-b',id:d.breakfast,label:'Breakfast'},{key:'d'+n+'-l',id:d.lunch,label:'Lunch'},{key:'d'+n+'-d',id:d.dinner,label:'Dinner'},...d.snacks.map((id,i)=>({key:'d'+n+'-s'+i,id,label:d.snacks.length>1?'Snack '+(i+1):'Snack'}))];
+}
+function portionText(n){return Number(n.toFixed(3)).toLocaleString('en-US',{maximumFractionDigits:3})}
+function mealPortions(key){
+  const own=cloudState?.user?.uid, rows=cloudState?.portions||[];
+  let yours=4,other=4;
+  for(const row of rows)if(row.mealKey===key){
+    if(row.uid===own)yours=row.quarters;else other=row.quarters;
+  }
+  return {yours:yours/4,other:other/4,total:(yours+other)/4};
+}
+// Each default main-meal portion consumes stock from existing batches FIFO.
+// Real demand is assigned to the same source batches, proportional to the
+// original allocation; preserve any deliberately unused original batch stock.
+function portionPlan(){
+  if(portionMemo)return portionMemo;
+  const inventory=new Map(),jobs=new Map(),meals=new Map();
+  for(const [day,d] of plan.days.entries()){
+    for(const [index,id] of d.cook.entries()){
+      const r=recipe(id),key=cookKey(day,id,index);
+      const batch={key,id,day,index,original:r.servings,left:r.servings,demand:0};
+      jobs.set(key,batch);
+      if(!inventory.has(id))inventory.set(id,[]);
+      inventory.get(id).push(batch);
+    }
+    for(const m of mealEntries(d,day)){
+      const portions=mealPortions(m.key);
+      meals.set(m.key,{...m,day,...portions});
+      if(recipe(m.id).kind!=='main')continue;
+      let remaining=plan.household;
+      for(const batch of inventory.get(m.id)||[]){
+        const take=Math.min(batch.left,remaining);
+        batch.left-=take;remaining-=take;
+        batch.demand+=portions.total*take/plan.household;
+        if(!remaining)break;
+      }
+      if(remaining)throw new Error('Invalid batch allocation.');
+    }
+  }
+  for(const batch of jobs.values())batch.servings=batch.demand+batch.left;
+  portionMemo={jobs,meals};
+  return portionMemo;
+}
+function mealInfo(key){return portionPlan().meals.get(key)}
+function recipeNutrition(r,count=1){
+  const total={calories:r.calories*count,protein:0,carbs:0,fat:0,complete:true};
+  if(count===0)return total;
+  for(const ing of r.ingredients){
+    const item=plan.items[ing.item],q=ing.quantity*count/r.servings;
+    if(!MACRO_KEYS.every(k=>Number.isFinite(item[k]))){total.complete=false;continue;}
+    total.protein+=item.proteinPerUnit*q;total.carbs+=item.carbsPerUnit*q;total.fat+=item.fatPerUnit*q;
+  }
+  return total;
+}
+function dayNutrition(n,person='yours'){
+  const total={calories:0,protein:0,carbs:0,fat:0,complete:true};
+  for(const m of mealEntries(plan.days[n],n)){
+    const v=recipeNutrition(recipe(m.id),mealInfo(m.key)[person]);
+    for(const k of ['calories','protein','carbs','fat'])total[k]+=v[k];
+    total.complete=total.complete&&v.complete;
+  }
+  return total;
+}
+function macroPills(v){
+  return '<div class="macro-grid">'+[['Protein',v.protein],['Carbs',v.carbs],['Fat',v.fat]].map(([label,n])=>'<div><span class="small">'+label+'</span><strong>'+(v.complete?format(n)+' g':'—')+'</strong></div>').join('')+'</div>'+(!v.complete?'<small class="macro-missing">Macro estimates unavailable for one or more ingredients.</small>':'');
+}
+function canEditPortions(){return ['ready','cached'].includes(cloudState?.portionStatus)}
+function portionStatusView(){
+  const status=cloudState?.portionStatus;
+  if(status==='ready')return '';
+  if(status==='cached')return '<p class="notice">Cached portions · quantities may be incomplete until reconnecting.</p>';
+  if(status==='error')return '<div class="card portion-notice"><p class="small">'+esc(cloudState.portionError||'Shared portions unavailable.')+' Original quantities shown. Review before shopping.</p><button class="button secondary" data-action="retry-portions">Retry portions</button></div>';
+  return '<p class="notice">Loading shared portions. Original quantities shown until they arrive.</p>';
+}
 function weekDays(){return plan.days.slice(week*7,week*7+7)}
 function weekRange(){return dateLabel(dateOf(week*7),{month:'short',day:'numeric'})+' – '+dateLabel(dateOf(Math.min(week*7+6,plan.days.length-1)),{month:'short',day:'numeric'})}
 function weekTabs(){return '<div class="week-tabs" style="grid-template-columns:repeat('+Math.ceil(plan.days.length/7)+',minmax(0,1fr))" aria-label="Choose week">'+Array.from({length:Math.ceil(plan.days.length/7)},(_,i)=>'<button data-action="week" data-value="'+i+'" class="'+(week===i?'active':'')+'" aria-pressed="'+(week===i)+'">Week '+(i+1)+'</button>').join('')+'</div>'}
 function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
 function heading(title,sub,action=''){return '<div class="page-heading"><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="muted small">'+esc(sub)+'</p>':'')+'</div>'+action+'</div>'}
 function dateNav(){let t=dayIndexToday();return '<div class="day-nav"><button class="icon-button" data-action="prev" aria-label="Previous day" '+(selectedDay===0?'disabled':'')+'>'+svg('previous')+'</button><div class="date">'+esc(dateLabel(dateOf(selectedDay),{weekday:'long',month:'short',day:'numeric'}))+'<br><span class="small muted">Week '+(Math.floor(selectedDay/7)+1)+' · Day '+(selectedDay+1)+(selectedDay===t?' · Today':'')+'</span></div><button class="icon-button" data-action="next" aria-label="Next day" '+(selectedDay===plan.days.length-1?'disabled':'')+'>'+svg('next')+'</button></div>'}
-function mealRow(id,label){let r=recipe(id);return '<button class="meal-row" data-action="recipe" data-value="'+esc(id)+'"><div class="emoji" aria-hidden="true">'+esc(r.emoji)+'</div><div class="grow"><span class="label">'+esc(label)+'</span><strong>'+esc(r.name)+'</strong></div><div class="cals">'+format(r.calories)+'<br><span class="small muted">cal</span></div><span class="chev" aria-hidden="true">›</span></button>'}
-function todayView(){let d=plan.days[selectedDay],cal=dailyCal(d),ok=cal>=1900&&cal<=2100,t=dayIndexToday();
-  const action=t>=0&&t<plan.days.length&&t!==selectedDay?'<button class="button secondary" data-action="jump-today">Today</button>':'';
-  return heading('Daily meals','Your plan for two · calories per person',action)+dateNav()+
-    (t<0?'<p class="notice">Your plan starts '+esc(dateLabel(dateOf(0),{weekday:'long',month:'long',day:'numeric'}))+'. You can browse it now or change the start date in Settings.</p>':t>=plan.days.length?'<p class="notice">This rotation has ended. Change the start date or import a new plan in Settings.</p>':'')+
-    '<div class="two-col"><div class="stack"><section class="hero"><div class="hero-top"><div><div class="small">Daily calorie budget</div><div class="stat">'+format(cal)+' <span class="small">cal</span></div></div><span class="pill">'+(ok?'In target range':'Outside target')+'</span></div><div class="progress"><span style="width:'+Math.min(cal/2100*100,100)+'%"></span></div><div class="row between small"><span>Your target '+format(state.dailyTarget)+' · plan 1,900–2,100</span><span>'+format(cal*2)+' for two</span></div></section>'+
-    (d.cook.length?'<div class="callout"><div class="symbol" aria-hidden="true">🍳</div><div class="grow"><h3>'+(d.cook.every((id,i)=>state.cooked[state.startDate+'|'+Math.floor(selectedDay/7)]?.[cookKey(selectedDay,id,i)])?'Cooking complete':'Cooking day')+'</h3><p class="small">'+esc(d.cook.map(id=>recipe(id).name).join(' · '))+' · '+d.cook.reduce((a,id)=>a+recipe(id).servings,0)+' portions</p></div><button class="button soft" data-action="recipe" data-value="'+esc(d.cook[0])+'">Cook ›</button></div>':'<div class="callout"><div class="symbol" aria-hidden="true">🥡</div><div class="grow"><h3>Leftovers day</h3><p class="small">Reheat your prepared meals; no batch cooking.</p></div></div>')+
-    '<p class="notice">Calorie estimates are planning values, not exact label calculations. Check your product labels and adjust portions to your needs.</p></div>'+
-    '<section class="card meal-list">'+mealRow(d.breakfast,'Breakfast')+mealRow(d.lunch,'Lunch')+mealRow(d.dinner,'Dinner')+d.snacks.map((id,i)=>mealRow(id,d.snacks.length>1?'Snack '+(i+1):'Snack')).join('')+'</section></div>';
+function portionPicker(m){
+  return '<label class="portion-picker"><span class="small muted">Your planned portion</span><select class="field" data-portion="'+esc(m.key)+'" aria-label="'+esc(m.label)+' planned portion" '+(canEditPortions()?'':'disabled')+'>'+Array.from({length:17},(_,q)=>'<option value="'+q+'" '+(q===m.yours*4?'selected':'')+'>'+(q===0?'Not joining':portionText(q/4)+' '+(q===4?'portion':'portions'))+'</option>').join('')+'</select></label>';
 }
-function planView(){const ds=weekDays(),avg=Math.round(ds.reduce((a,d)=>a+dailyCal(d),0)/ds.length),sessions=ds.reduce((a,d)=>a+d.cook.length,0);
-  return heading('Meal plan',plan.title+' · '+weekRange())+weekTabs()+
-  '<div class="card row between"><div><div class="small muted">Daily average / person</div><h2>'+format(avg)+' cal</h2></div><div><div class="small muted">Cooking sessions</div><h2>'+sessions+' this week</h2></div></div>'+
-  '<div class="section-head"><h2>Week '+(week+1)+'</h2><span class="small muted">Tap a day for details</span></div><div class="days-grid">'+ds.map((d,i)=>{const n=week*7+i,dt=dateOf(n);return '<button class="day-card '+(n===dayIndexToday()?'active':'')+'" data-action="day" data-value="'+n+'"><div class="day-date"><span>'+esc(dateLabel(dt,{weekday:'short'}))+'</span><strong>'+dt.getDate()+'</strong></div><div><div class="day-main">'+esc(recipe(d.dinner).name)+'</div><div class="day-meta">'+(d.cook.length?'Cooking · '+d.cook.map(id=>recipe(id).minutes+' min').join(' + '):'Leftovers')+' · '+esc(recipe(d.breakfast).name)+'</div></div><div class="day-cal">'+format(dailyCal(d))+' cal</div></button>'}).join('')+'</div>';
+function mealRow(m){const r=recipe(m.id),v=recipeNutrition(r,m.yours);return '<div class="meal-entry"><button class="meal-row" data-action="recipe" data-value="'+esc(m.id)+'"><div class="emoji" aria-hidden="true">'+esc(r.emoji)+'</div><div class="grow"><span class="label">'+esc(m.label)+'</span><strong>'+esc(r.name)+'</strong></div><div class="cals">'+format(v.calories)+'<br><span class="small muted">cal</span></div><span class="chev" aria-hidden="true">›</span></button><div class="meal-portion-row">'+portionPicker(m)+'<div class="portion-summary small"><span class="muted">Other member: '+portionText(m.other)+'</span><strong>Combined: '+portionText(m.total)+'</strong></div></div>'+macroPills(v)+'</div>'}
+function todayView(){const d=plan.days[selectedDay],v=dayNutrition(selectedDay),other=dayNutrition(selectedDay,'other'),t=dayIndexToday();
+  const action=t>=0&&t<plan.days.length&&t!==selectedDay?'<button class="button secondary" data-action="jump-today">Today</button>':'';
+  const jobs=d.cook.map((id,i)=>portionPlan().jobs.get(cookKey(selectedDay,id,i))),batchTotal=jobs.reduce((a,j)=>a+j.servings,0);
+  return heading('Daily meals','Shared meals · your planned portions',action)+dateNav()+portionStatusView()+
+    (t<0?'<p class="notice">Your plan starts '+esc(dateLabel(dateOf(0),{weekday:'long',month:'long',day:'numeric'}))+'. You can browse it now or change the start date in Settings.</p>':t>=plan.days.length?'<p class="notice">This rotation has ended. Change the start date or import a new plan in Settings.</p>':'')+
+    '<div class="two-col"><div class="stack"><section class="hero"><div class="hero-top"><div><div class="small">Your planned nutrition</div><div class="stat">'+format(v.calories)+' <span class="small">cal</span></div></div><span class="pill">Estimate</span></div>'+macroPills(v)+'<div class="row between small"><span>Your target '+format(state.dailyTarget)+'</span><span>'+format(v.calories+other.calories)+' cal combined</span></div></section>'+
+    (jobs.length?'<div class="callout"><div class="symbol" aria-hidden="true">🍳</div><div class="grow"><h3>'+(d.cook.every((id,i)=>state.cooked[state.startDate+'|'+Math.floor(selectedDay/7)]?.[cookKey(selectedDay,id,i)])?'Cooking complete':'Cooking day')+'</h3><p class="small">'+esc(d.cook.map(id=>recipe(id).name).join(' · '))+' · '+portionText(batchTotal)+' planned portions</p></div><button class="button soft" data-action="batch-recipe" data-value="'+esc(jobs[0].key)+'">Cook ›</button></div>':'<div class="callout"><div class="symbol" aria-hidden="true">🥡</div><div class="grow"><h3>Leftovers day</h3><p class="small">Reheat your prepared meals; no batch cooking.</p></div></div>')+
+    '<p class="notice">Planned portions are shared for grocery and cooking quantities, not actual food intake. Calories retain the existing estimates; macros are generic estimates, not exact product labels.</p></div>'+
+    '<section class="card meal-list">'+mealEntries(d,selectedDay).map(m=>mealRow(mealInfo(m.key))).join('')+'</section></div>';
+}
+function planView(){const ds=weekDays(),avg=Math.round(ds.reduce((a,d,i)=>a+dayNutrition(week*7+i).calories,0)/ds.length),sessions=ds.reduce((a,d)=>a+d.cook.length,0);
+  return heading('Meal plan',plan.title+' · '+weekRange())+weekTabs()+portionStatusView()+
+  '<div class="card row between"><div><div class="small muted">Your daily planned average</div><h2>'+format(avg)+' cal</h2></div><div><div class="small muted">Cooking sessions</div><h2>'+sessions+' this week</h2></div></div>'+
+  '<div class="section-head"><h2>Week '+(week+1)+'</h2><span class="small muted">Tap a day for details</span></div><div class="days-grid">'+ds.map((d,i)=>{const n=week*7+i,dt=dateOf(n);return '<button class="day-card '+(n===dayIndexToday()?'active':'')+'" data-action="day" data-value="'+n+'"><div class="day-date"><span>'+esc(dateLabel(dt,{weekday:'short'}))+'</span><strong>'+dt.getDate()+'</strong></div><div><div class="day-main">'+esc(recipe(d.dinner).name)+'</div><div class="day-meta">'+(d.cook.length?'Cooking · '+d.cook.map(id=>recipe(id).minutes+' min').join(' + '):'Leftovers')+' · '+esc(recipe(d.breakfast).name)+'</div></div><div class="day-cal">'+format(dayNutrition(n).calories)+' cal</div></button>'}).join('')+'</div>';
 }
 function quantitiesForWeek(){
   const totals=new Map();
-  function add(id,count){let r=recipe(id);for(const ing of r.ingredients){const q=ing.quantity*count/r.servings;totals.set(ing.item,(totals.get(ing.item)||0)+q)}}
-  for(const day of weekDays()){for(const id of day.cook)add(id,recipe(id).servings);add(day.breakfast,plan.household);for(const id of day.snacks)add(id,plan.household)}
+  function add(id,count){if(count<=0)return;let r=recipe(id);for(const ing of r.ingredients){const q=ing.quantity*count/r.servings;totals.set(ing.item,(totals.get(ing.item)||0)+q)}}
+  for(const [i,d] of weekDays().entries()){
+    const n=week*7+i;
+    for(const [j,id] of d.cook.entries())add(id,portionPlan().jobs.get(cookKey(n,id,j)).servings);
+    for(const m of mealEntries(d,n))if(recipe(m.id).kind!=='main')add(m.id,mealInfo(m.key).total);
+  }
   return Array.from(totals,([id,qty])=>({id,qty,...plan.items[id]}));
+}
+function adjustedWeek(){
+  const from=week*7,to=from+7,p=portionPlan();
+  return [...p.jobs.values()].some(j=>j.day>=from&&j.day<to&&j.servings!==j.original)||
+    [...p.meals.values()].some(m=>m.day>=from&&m.day<to&&recipe(m.id).kind!=='main'&&m.total!==plan.household);
 }
 function prettyQty(q,unit){q=Math.round(q*1000)/1000;let whole=Math.floor(q),frac=q-whole;const glyphs=[[.125,'⅛'],[.25,'¼'],[1/3,'⅓'],[.375,'⅜'],[.5,'½'],[.625,'⅝'],[2/3,'⅔'],[.75,'¾'],[.875,'⅞']];let matched=glyphs.find(([v])=>Math.abs(v-frac)<.006);let num=matched?(whole?whole+' ':'')+matched[1]:Number(q.toFixed(2)).toString();
   if(unit==='each')return num;
@@ -138,20 +239,21 @@ function shopRow(x,checked){
 function shopView(){const list=quantitiesForWeek(),key=state.startDate+'|'+week,checked=state.checks[key]||{},done=list.filter(x=>checked[x.id]).length;
   const categories=['Meat & seafood','Produce','Grains & bread','Canned & jarred','Refrigerated & alternatives','Pantry & snacks','Seasonings'];
   for(const x of list)if(!categories.includes(x.category))categories.push(x.category);
-  return heading('Shopping list','Shared household · '+weekRange())+weekTabs()+
-  '<section class="card shopping-summary"><div class="grow"><div class="small muted">Groceries checked</div><strong id="shop-count">'+done+' / '+list.length+'</strong><div class="progress" style="margin:6px 0;background:var(--soft)"><span id="shop-progress" style="width:'+100*done/list.length+'%;background:var(--accent)"></span></div></div><button class="button secondary" data-action="reset-checks">Reset</button></section>'+
+  return heading('Shopping list','Shared household · '+weekRange())+weekTabs()+portionStatusView()+
+  (adjustedWeek()?'<p class="notice">Portions have changed this week’s combined quantities. Existing checkmarks are retained; review checked items and package sizes before shopping.</p>':'')+
+  '<section class="card shopping-summary"><div class="grow"><div class="small muted">Groceries checked</div><strong id="shop-count">'+done+' / '+list.length+'</strong><div class="progress" style="margin:6px 0;background:var(--soft)"><span id="shop-progress" style="width:'+(list.length?100*done/list.length:0)+'%;background:var(--accent)"></span></div></div><button class="button secondary" data-action="reset-checks">Reset</button></section>'+
   '<div class="shop-tools"><button class="text-button" data-action="hide-checked">'+(state.hideChecked?'Show all items':'Hide checked items')+'</button><div class="shop-copy-tools"><button class="text-button" data-action="copy-remaining" '+(done===list.length?'disabled':'')+'>Copy remaining</button><button class="text-button" data-action="copy-list">Copy all</button></div></div>'+
   '<p class="small muted safeway-intro">Tap Safeway to find an ingredient, then check it off here once you have added it to your cart. Review package sizes and dairy-free labels before ordering.</p>'+
   categories.map(c=>{const rows=list.filter(x=>x.category===c&&(!state.hideChecked||!checked[x.id])).sort((a,b)=>a.name.localeCompare(b.name));if(!rows.length)return '';return '<div class="section-head"><h2>'+esc(c)+'</h2></div><section class="card check-list">'+rows.map(x=>shopRow(x,Boolean(checked[x.id]))).join('')+'</section>'}).join('')+
   (state.hideChecked&&done===list.length?'<p class="card empty">Everything is checked off.</p>':'')+
-  '<p class="notice">Quantities are exact recipe amounts before package rounding. Buy whole packages as needed and check your existing pantry. This list follows the planned batch sizes, not temporary recipe scaling.</p>';
+  '<p class="notice">Quantities are exact recipe amounts before package rounding. Buy whole packages as needed and check your existing pantry. This list uses both members’ planned portions and the cooking dates, not temporary recipe scaling. Checkmarks are retained when portions change; review checked quantities.</p>';
 }
-function cookView(){const jobs=weekDays().flatMap((d,i)=>d.cook.map((id,index)=>({id,day:week*7+i,key:cookKey(week*7+i,id,index)})));return heading('Cooking guide',weekRange()+' · '+jobs.length+' cooking sessions')+weekTabs()+
-  '<div class="card row between"><div><div class="small muted">Batch portions</div><h2>'+jobs.reduce((a,j)=>a+recipe(j.id).servings,0)+'</h2></div><div><div class="small muted">Estimated cooking</div><h2>'+jobs.reduce((a,j)=>a+recipe(j.id).minutes,0)+' min</h2></div></div>'+
-  '<div class="section-head"><h2>Weekly schedule</h2></div><div class="stack">'+jobs.map(j=>{const r=recipe(j.id);return '<section class="card cook-entry"><button class="cooking-card" data-action="recipe" data-value="'+esc(j.id)+'"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><div class="grow"><div class="small muted">'+esc(dateLabel(dateOf(j.day),{weekday:'long',month:'short',day:'numeric'}))+'</div><strong>'+esc(r.name)+'</strong><div class="small muted">'+r.minutes+' min · '+r.servings+' portions · '+r.calories+' cal each</div></div><span class="chev" aria-hidden="true">›</span></button><label class="shop-item cooked-check"><input type="checkbox" data-cooked="'+esc(j.key)+'" '+(state.cooked[state.startDate+'|'+week]?.[j.key]?'checked':'')+'><span class="grow">Batch cooked</span><span class="small muted">Shared</span></label></section>'}).join('')+'</div>'+
+function cookView(){const jobs=weekDays().flatMap((d,i)=>d.cook.map((id,index)=>({id,day:week*7+i,key:cookKey(week*7+i,id,index),servings:portionPlan().jobs.get(cookKey(week*7+i,id,index)).servings})));return heading('Cooking guide',weekRange()+' · '+jobs.length+' planned batches')+weekTabs()+portionStatusView()+
+  '<div class="card row between"><div><div class="small muted">Batch portions</div><h2>'+portionText(jobs.reduce((a,j)=>a+j.servings,0))+'</h2></div><div><div class="small muted">Estimated cooking</div><h2>'+jobs.reduce((a,j)=>a+recipe(j.id).minutes,0)+' min</h2></div></div>'+
+  (adjustedWeek()?'<p class="notice">If a batch is already cooked, review the revised portion plan; its cooked checkmark remains unchanged.</p>':'')+'<div class="section-head"><h2>Weekly schedule</h2></div><div class="stack">'+jobs.map(j=>{const r=recipe(j.id);return '<section class="card cook-entry"><button class="cooking-card" data-action="batch-recipe" data-value="'+esc(j.key)+'"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><div class="grow"><div class="small muted">'+esc(dateLabel(dateOf(j.day),{weekday:'long',month:'short',day:'numeric'}))+'</div><strong>'+esc(r.name)+'</strong><div class="small muted">'+r.minutes+' min · '+portionText(j.servings)+' planned portions · '+r.calories+' cal each</div></div><span class="chev" aria-hidden="true">›</span></button><label class="shop-item cooked-check"><input type="checkbox" data-cooked="'+esc(j.key)+'" '+(state.cooked[state.startDate+'|'+week]?.[j.key]?'checked':'')+'><span class="grow">Batch cooked</span><span class="small muted">Shared</span></label>'+(j.servings!==r.servings?'<p class="small muted batch-note">Adjusted from '+r.servings+' original portions. '+(j.servings===0?'No batch needed for planned portions.': 'Check ingredients and cooking time.')+'</p>':'')+'</section>'}).join('')+'</div>'+
   '<div class="section-head"><h2>Prep and storage</h2></div><div class="card stack"><p>Thaw protein before cooking. Use a large pot or two pans and cook rice or pasta alongside the main dish. Times are estimates and may be longer in a small kitchen.</p><p>Portion evenly into shallow containers. Refrigerate within 2 hours (1 hour above 90°F), use within 3–4 days, and reheat to 165°F. Keep fresh toppings separate.</p><p>Check labels for dairy, including bread, pesto, sausage, sauces, cereal and protein powder. Coconut yogurt and milk beverages vary widely in calories.</p><p class="small">Use a thermometer: chicken and turkey 165°F; ground beef and pork sausage 160°F; beef steak 145°F with a 3-minute rest; salmon 145°F; shrimp opaque throughout. Poultry sausage: 165°F. <a href="https://www.foodsafety.gov/food-safety-charts/safe-minimum-internal-temperatures" target="_blank" rel="noopener">FoodSafety.gov</a> · <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">USDA leftovers guidance</a></p></div>';
 }
-function recipeTiles(){const filtered=plan.recipes.filter(r=>(recipeFilter==='all'||r.kind===recipeFilter)&&[r.name,r.tag,...r.ingredients.map(i=>plan.items[i.item].name)].join(' ').toLowerCase().includes(search.toLowerCase()));return filtered.length?'<div class="grid-2">'+filtered.map(r=>'<button class="card recipe-tile" data-action="recipe" data-value="'+esc(r.id)+'"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><span class="small muted">'+esc(r.tag)+'</span><strong>'+esc(r.name)+'</strong><div class="small muted">'+r.minutes+' min · '+r.calories+' cal</div></button>').join('')+'</div>':'<div class="card empty">No recipes match your search.</div>'}
+function recipeTiles(){const filtered=plan.recipes.filter(r=>(recipeFilter==='all'||r.kind===recipeFilter)&&[r.name,r.tag,...r.ingredients.map(i=>plan.items[i.item].name)].join(' ').toLowerCase().includes(search.toLowerCase()));return filtered.length?'<div class="grid-2">'+filtered.map(r=>'<button class="card recipe-tile" data-action="recipe" data-value="'+esc(r.id)+'"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><span class="small muted">'+esc(r.tag)+'</span><strong>'+esc(r.name)+'</strong><div class="small muted">'+r.minutes+' min · '+r.calories+' cal</div><div class="small muted">'+(recipeNutrition(r).complete?format(recipeNutrition(r).protein)+' g protein':'Macros unavailable')+'</div></button>').join('')+'</div>':'<div class="card empty">No recipes match your search.</div>'}
 function recipesView(){return heading('Recipes',plan.recipes.filter(r=>r.kind==='main').length+' batch meals, plus breakfast and snacks')+'<input class="search" id="recipe-search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes" value="'+esc(search)+'"><div class="filter-row" aria-label="Recipe categories">'+[['main','Batch meals'],['breakfast','Breakfast'],['snack','Snacks'],['all','All']].map(([v,l])=>'<button data-action="filter" data-value="'+v+'" class="'+(recipeFilter===v?'active':'')+'" aria-pressed="'+(recipeFilter===v)+'">'+l+'</button>').join('')+'</div><div id="recipe-results">'+recipeTiles()+'</div>'}
 function cookKey(day,id,index){return 'd'+day+'-'+index+'-'+id}
 function readProfileForm(){
@@ -193,16 +295,20 @@ function settingsView(){
   return heading('Settings','Shared meal plan and your preferences')+
     '<div class="stack"><section class="card setting-group"><div class="row between"><div class="grow"><h2>Google account</h2><p class="small muted account-email">'+esc(u?.email||'')+'</p></div><span class="pill" id="settings-sync">'+esc(cloudState?.status||'Connecting')+'</span></div><p class="small muted">Both authorized accounts share shopping, cooking and plan data. Only you can read or change your personal preferences.</p><button class="button secondary" data-action="nav" data-value="profile">My profile</button><button class="button secondary" data-action="sign-out">Sign out</button></section>'+
     '<section class="card setting-group"><h2>Meal rotation</h2><label><span class="setting-label">Shared start date</span><input id="start-date" type="date" class="field" value="'+esc(state.startDate)+'" '+lock+'></label><p class="small muted">Choose a Sunday to align the original cooking days. Changing the date starts a new rotation for both users and clears progress. Plan changes require internet access.</p><button class="button" data-action="save-date" '+lock+'>Save shared start date</button></section>'+
-    '<section class="card setting-group"><h2>Your preferences</h2><label><span class="setting-label">Your daily calorie target</span><select class="field" id="target-select">'+[1900,1950,2000,2050,2100].map(n=>'<option value="'+n+'" '+(n===state.dailyTarget?'selected':'')+'>'+format(n)+' calories</option>').join('')+'</select></label><p class="small muted">The household meal plan remains 1,900–2,100 estimated calories per person. Your selected target is a display preference and does not change grocery quantities.</p>'+plan.preferences.map(x=>'<p>✓ '+esc(x)+'</p>').join('')+'<p class="small muted">Check labels on packaged foods.</p></section>'+
-    '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
+    '<section class="card setting-group"><h2>Your preferences</h2><label><span class="setting-label">Your daily calorie target</span><select class="field" id="target-select">'+[1900,1950,2000,2050,2100].map(n=>'<option value="'+n+'" '+(n===state.dailyTarget?'selected':'')+'>'+format(n)+' calories</option>').join('')+'</select></label><p class="small muted">Your selected target is a display preference. It does not change portion sizes or grocery quantities.</p>'+plan.preferences.map(x=>'<p>✓ '+esc(x)+'</p>').join('')+'<p class="small muted">Check labels on packaged foods.</p></section>'+
+    '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan. Portion selections belong to the current rotation and reset to one each when a plan or backup is imported.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
     (legacyAvailable?'<div class="legacy-note"><h3>Previous local version</h3><p class="small muted">The old device data has been preserved. Export it any time; it will not overwrite shared data unless you import it deliberately.</p><button class="button secondary" data-action="export-legacy">Export previous device backup</button></div>':'')+'</section>'+
     '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile documents. Use only a trusted personal device. Profile edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
 }
 function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',profile:'My profile',settings:'Settings'}[active]);}
 function switchTo(tab){active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}render();statusDraw();window.scrollTo(0,0)}
-function showRecipe(id){openRecipe=id;scaledServings=recipe(id).servings;renderDialog();if(!DIALOG.open)DIALOG.showModal()}
-function renderDialog(){let r=recipe(openRecipe),factor=scaledServings/r.servings;
-  $('dialog-content').innerHTML='<div class="dialog-inner"><div class="dialog-top"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><div class="grow"><div class="small muted">'+esc(r.tag)+'</div><h2 id="dialog-title">'+esc(r.name)+'</h2></div><button class="icon-button" data-action="close-dialog" aria-label="Close recipe">'+svg('close')+'</button></div><div class="recipe-meta"><span class="pill">'+r.minutes+' min (estimated)</span><span class="pill">'+format(r.calories)+' cal / portion</span></div><div class="servings-control"><div><strong>Portions: '+scaledServings+'</strong><div class="small muted">Original recipe: '+r.servings+'</div></div><div class="row"><button aria-label="Decrease portions" data-action="scale" data-value="-1" '+(scaledServings<=1?'disabled':'')+'>−</button><button aria-label="Increase portions" data-action="scale" data-value="1" '+(scaledServings>=16?'disabled':'')+'>+</button></div></div><p class="notice">Scaling updates ingredient quantities only; the guide and shopping list use the original batch. Larger batches can take longer.</p><h2>Ingredients</h2><ul class="ingredients">'+r.ingredients.map(i=>'<li><span>'+esc(plan.items[i.item].name)+'</span><span>'+esc(prettyQty(i.quantity*factor,plan.items[i.item].unit))+'</span></li>').join('')+'</ul><h2>Instructions</h2><ol class="steps">'+r.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol></div>';
+function showRecipe(id,batchKey=''){
+  openRecipe=id;openBatchKey=batchKey;
+  scaledServings=batchKey?portionPlan().jobs.get(batchKey).servings:recipe(id).servings;
+  renderDialog();if(!DIALOG.open)DIALOG.showModal();
+}
+function renderDialog(){const r=recipe(openRecipe),factor=scaledServings/r.servings,per=recipeNutrition(r),scaled=recipeNutrition(r,scaledServings);
+  $('dialog-content').innerHTML='<div class="dialog-inner"><div class="dialog-top"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><div class="grow"><div class="small muted">'+esc(r.tag)+'</div><h2 id="dialog-title">'+esc(r.name)+'</h2></div><button class="icon-button" data-action="close-dialog" aria-label="Close recipe">'+svg('close')+'</button></div><div class="recipe-meta"><span class="pill">'+r.minutes+' min (estimated)</span><span class="pill">'+format(r.calories)+' cal / portion</span></div><h3>Per original portion</h3>'+macroPills(per)+'<div class="servings-control"><div><strong>Portions: '+portionText(scaledServings)+'</strong><div class="small muted">'+(openBatchKey?'Planned batch: '+portionText(portionPlan().jobs.get(openBatchKey).servings):'Original recipe: '+r.servings)+'</div></div><div class="row"><button aria-label="Decrease portions" data-action="scale" data-value="-1" '+(scaledServings<=(openBatchKey?0:1)?'disabled':'')+'>−</button><button aria-label="Increase portions" data-action="scale" data-value="1" '+(scaledServings>=Math.max(16,openBatchKey?portionPlan().jobs.get(openBatchKey).servings:0)?'disabled':'')+'>+</button></div></div><p class="notice">Temporary scaling is for this recipe view only. Use the scaled ingredient list; instructions and times are for the original batch. Change planned portions on Today to update shopping and cooking.</p><h3>Scaled recipe total · '+format(scaled.calories)+' cal</h3>'+macroPills(scaled)+'<h2>Ingredients</h2><ul class="ingredients">'+r.ingredients.map(i=>'<li><span>'+esc(plan.items[i.item].name)+'</span><span>'+esc(prettyQty(i.quantity*factor,plan.items[i.item].unit))+'</span></li>').join('')+'</ul><h2>Instructions</h2><ol class="steps">'+r.steps.map(step=>'<li>'+esc(step)+'</li>').join('')+'</ol></div>';
 }
 function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)+'\n'],{type:'application/json'}));let a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 function cleanState(s){
@@ -248,7 +354,7 @@ async function importFile(file){
     const raw=JSON.parse(await file.text()),isBackup=raw?.backupVersion===1||raw?.backupVersion===2;
     const next=validatePlan(isBackup?raw.plan:raw);
     const nextState=isBackup?cleanState(raw.state):{...state,checks:{},cooked:{}};
-    if(!confirm('Replace the shared plan for both users? '+(isBackup?'The backup restores its start date and shared progress.':'Current shopping and cooking progress will be cleared.')))return;
+    if(!confirm('Replace the shared plan for both users? '+(isBackup?'The backup restores its start date and shared checkmarks; planned portions reset.':'Current shopping, cooking progress and planned portions will be cleared.')))return;
     await cloud.replace(next,nextState.startDate,isBackup?seedWeeks(next,nextState):{});
     notify('Shared plan updated. Both devices will receive it.');
   }catch(e){notify('Import failed: '+e.message)}finally{const i=$('import-input');if(i)i.value=''}
@@ -287,7 +393,7 @@ function receiveCloud(next){
   if(previous?.user?.uid!==next.user?.uid||next.phase!=='ready')resetProfileForm();
   if(next.phase!=='ready'){
     if(DIALOG.open)DIALOG.close();
-    sharedReady=false;plan=null;recipes=new Map();rotationId='';dataFingerprint='';prefsFingerprint='';signedInUid='';state={...DEFAULTS,checks:{},cooked:{}};
+    sharedReady=false;plan=null;recipes=new Map();rotationId='';portionMemo=null;portionFingerprint='';dataFingerprint='';prefsFingerprint='';signedInUid='';state={...DEFAULTS,checks:{},cooked:{}};
     // Avoid re-rendering the trust checkbox due to status-only changes.
     if(!previous||previous.phase!==next.phase||previous.setupBusy!==next.setupBusy||previous.message!==next.message||previous.user?.uid!==next.user?.uid)renderGate();
     return;
@@ -303,8 +409,16 @@ function receiveCloud(next){
       selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7);
       active=active==='profile'&&signedInUid===previous?.user?.uid?'profile':'today';sharedReady=true;uiError='';
     }
-    const data=JSON.stringify(next.weeks),pref=JSON.stringify(next.prefs);
+    const data=JSON.stringify(next.weeks),pref=JSON.stringify(next.prefs),portion=JSON.stringify(next.portions||[]);
     let changed=isNew;
+    if(isNew||portion!==portionFingerprint||previous?.portionStatus!==next.portionStatus||previous?.portionError!==next.portionError){
+      portionMemo=null;portionFingerprint=portion;
+      if(['today','plan','shop','cook'].includes(active))changed=true;
+      if(DIALOG.open&&openBatchKey&&portionPlan().jobs.has(openBatchKey)){
+        // Keep the currently displayed batch in sync with planned portions.
+        scaledServings=portionPlan().jobs.get(openBatchKey).servings;renderDialog();
+      }
+    }
     if(isNew||data!==dataFingerprint){
       state.checks={};state.cooked={};
       for(const [w,v] of Object.entries(next.weeks)){
@@ -362,8 +476,10 @@ document.addEventListener('click',async(e)=>{
       case 'prev':case 'next':selectedDay=clamp(selectedDay+(a==='next'?1:-1),0,plan.days.length-1);week=Math.floor(selectedDay/7);render();break;
       case 'jump-today':switchTo('today');break;
       case 'recipe':showRecipe(v);break;
+      case 'batch-recipe':{const j=portionPlan().jobs.get(v);if(j)showRecipe(j.id,v);break;}
+      case 'retry-portions':cloud.retryPortions();break;
       case 'close-dialog':DIALOG.close();break;
-      case 'scale':scaledServings=clamp(scaledServings+Number(v),1,16);renderDialog();break;
+      case 'scale':scaledServings=clamp(scaledServings+Number(v),openBatchKey?0:1,Math.max(16,openBatchKey?portionPlan().jobs.get(openBatchKey).servings:0));renderDialog();break;
       case 'filter':recipeFilter=v;render();break;
       case 'hide-checked':queued(cloud.setPreference({hideChecked:!state.hideChecked}));break;
       case 'reset-checks':if(confirm('Clear this week’s shared grocery checkmarks for both users?'))queued(cloud.resetWeek(week,quantitiesForWeek().map(x=>x.id)));break;
@@ -373,14 +489,14 @@ document.addEventListener('click',async(e)=>{
         const date=$('start-date').value;
         if(!validDate(date)){notify('Choose a valid date.');break;}
         if(date===state.startDate){notify('Start date is unchanged.');break;}
-        if(confirm('Start a new shared rotation and clear current grocery and cooking progress for both users?')){
+        if(confirm('Start a new shared rotation and clear current grocery, cooking and planned portion selections for both users?')){
           await cloud.replace(plan,date,{});notify('Shared start date updated.');
         }break;
       }
       case 'export-plan':download('meal-plan.json',plan);notify('Meal plan exported.');break;
       case 'export-backup':download('meal-planner-backup.json',sharedBackup());notify('Shared backup exported.');break;
       case 'import':$('import-input').click();break;
-      case 'restore-default':if(confirm('Restore the original four-week plan and clear shared progress for both users?')){await cloud.replace(bundled,state.startDate,{});notify('Original shared plan restored.');}break;
+      case 'restore-default':if(confirm('Restore the original four-week plan and clear shared checkmarks and planned portions for both users?')){await cloud.replace(bundled,state.startDate,{});notify('Original shared plan restored.');}break;
     }
   }catch(e){actionError(e)}
 });
@@ -388,7 +504,9 @@ document.addEventListener('change',e=>{
   if(e.target.id==='trust-device'){const b=$('google-login');if(b)b.disabled=!e.target.checked;return;}
   if(!sharedReady)return;
   try{
-    if(e.target.matches('[data-shop]')){
+    if(e.target.matches('[data-portion]')){
+      queued(cloud.setPortion(e.target.dataset.portion,Number(e.target.value)));
+    }else if(e.target.matches('[data-shop]')){
       const id=e.target.dataset.shop,w=week;
       queued(cloud.setCheck(w,id,e.target.checked));
     }else if(e.target.matches('[data-cooked]')){
@@ -440,7 +558,7 @@ async function primeWorker(){
       if(!worker)return Promise.resolve(false);
       return new Promise(resolve=>{
         const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false)},250);
-        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.2.0')};
+        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.3.0')};
         try{worker.postMessage('GET_VERSION',[channel.port2])}catch{clearTimeout(timer);resolve(false)}
       });
     }
@@ -466,7 +584,7 @@ async function primeWorker(){
     let localPlan=bundled;
     if(oldPlan){try{localPlan=validatePlan(oldPlan)}catch{notify('The previous imported plan was invalid. The original is available.');}}
     if(legacyAvailable)legacy={plan:localPlan,state:cleanState(oldState)};
-    const {makeCloud}=await import('./firebase-sync.js?v=2.2.0');
+    const {makeCloud}=await import('./firebase-sync.js?v=2.3.0');
     cloud=await makeCloud({onChange:receiveCloud,onError:msg=>{uiError=msg;notify(msg);if(!sharedReady)renderGate();}});
   }catch(e){
     cloudState={phase:'error',message:'Could not load Firebase or the app files. Check your connection and reload. '+e.message};renderGate();
