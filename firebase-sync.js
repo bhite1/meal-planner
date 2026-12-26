@@ -95,6 +95,45 @@ function goalsFrom(input){
   if(!NUTRIENTS.every(k=>nutrientOK(k,input[k])&&(input[k]===null||input[k]>0)))throw new Error("Enter positive reference values or leave them blank.");
   return Object.fromEntries(NUTRIENTS.map(k=>[k,input[k]]));
 }
+// Phase 4: a date-bounded private fitness collection, independent of rotations.
+const FITNESS_SCHEMA={
+  activity:{text:{planned:80,cardioType:80,cardioDetails:120,symptoms:300,recovery:300,notes:500},
+    number:{gymMinutes:1440,cardioMinutes:1440,distanceKm:1000,steps:200000,sleepHours:24,waterL:30,weightKg:1000},
+    integer:["steps"],enum:{status:["","gym","cardio","recovery","rest","other"]}},
+  strength:{text:{workout:80,exercise:120,notes:500},number:{load1Kg:2000,reps1:1000,load2Kg:2000,reps2:1000,load3Kg:2000,reps3:1000},
+    integer:["reps1","reps2","reps3"],enum:{}},
+  measurement:{text:{notes:500},number:{waistCm:500,chestCm:500,leftArmCm:500,rightArmCm:500,leftThighCm:500,rightThighCm:500},
+    integer:[],enum:{photo:["","yes","no"]}},
+  review:{text:{wins:500,recovery:500,adjustments:500},number:{plannedGym:7},integer:["plannedGym"],enum:{}}
+};
+function validFitnessId(id,d){
+  if(!logDate(d?.date)||typeof id!=="string"||!Object.hasOwn(FITNESS_SCHEMA,d.kind))return false;
+  if(d.kind==="strength")return new RegExp("^"+d.date+"_s_[a-f0-9-]{36}$").test(id);
+  return id===d.date+"_"+({activity:"a",measurement:"m",review:"r"}[d.kind]);
+}
+function validateFitness(id,d){
+  if(!validFitnessId(id,d))throw new Error("Invalid fitness record.");
+  const spec=FITNESS_SCHEMA[d.kind],clean={date:d.date,kind:d.kind};
+  for(const [key,max] of Object.entries(spec.text)){
+    if(typeof d[key]!=="string"||d[key].length>max)throw new Error("Check the fitness text fields.");
+    clean[key]=d[key];
+  }
+  for(const [key,max] of Object.entries(spec.number)){
+    const v=d[key];
+    if(v!==null&&(typeof v!=="number"||!Number.isFinite(v)||v<0||v>max||
+        (spec.integer.includes(key)&&!Number.isInteger(v))||
+        ((key==="weightKg"||key.endsWith("Cm"))&&v===0)))
+      throw new Error("Check the fitness numbers and units.");
+    clean[key]=v;
+  }
+  for(const [key,values] of Object.entries(spec.enum)){
+    if(!values.includes(d[key]))throw new Error("Check the fitness record selections.");
+    clean[key]=d[key];
+  }
+  if(d.kind==="strength"&&(!d.exercise.trim()||![d.reps1,d.reps2,d.reps3].some(v=>v!==null&&v>0)))
+    throw new Error("Enter an exercise and at least one completed set of repetitions.");
+  return clean;
+}
 function metaFrom(snap) {
   const d = snap.data();
   if (d.schemaVersion !== 2 || !/^[a-f0-9-]{36}$/.test(d.rotationId) ||
@@ -150,12 +189,15 @@ export async function makeCloud({ onChange, onError }) {
   let nutritionEntries=[],nutritionDays={},nutritionRange=null,nutritionStatus="idle",nutritionError="",nutritionSaving=false;
   let entryConfirmed=false,dayConfirmed=false,entryServer=false,dayServer=false;
   let nutritionGoals=null,nutritionGoalsStatus="idle",nutritionGoalsError="",goalsSaving=false;
+  const fitnessRef=uid=>collection(db,"households",HOUSEHOLD,"members",uid,"fitnessRecords");
+  const fitnessDoc=(uid,id)=>doc(db,"households",HOUSEHOLD,"members",uid,"fitnessRecords",id);
+  let fitnessUnsub,fitnessGeneration=0,fitnessRows=[],fitnessRange=null,fitnessStatus="idle",fitnessError="",fitnessSaving=false,fitnessConfirmed=false;
   let homeUnsub, weeksUnsub, prefsUnsub, activeRotation = "", phase = "loading", message = "";
   let homeServer = false, weeksServer = false, prefsServer = false, weeksLoaded = false;
   let homePending = false, weeksPending = false, prefsPending = false, inflight = 0;
   let mutationIssue = "", setupBusy = false;
   const still = n => n === epoch;
-  function pending(){return homePending || weeksPending || prefsPending || personalSaving || portionPending || nutritionSaving || goalsSaving || inflight>0;}
+  function pending(){return homePending || weeksPending || prefsPending || personalSaving || portionPending || nutritionSaving || goalsSaving || fitnessSaving || inflight>0;}
   function emit(){
     let status = "Connecting";
     if (mutationIssue) status = "Sync issue";
@@ -171,7 +213,8 @@ export async function makeCloud({ onChange, onError }) {
       portions:phase==="ready"?portions:[],portionStatus,portionError,
       nutritionEntries:verified&&phase==="ready"&&entryConfirmed&&dayConfirmed&&nutritionStatus!=="error"?nutritionEntries:[],
       nutritionDays:verified&&phase==="ready"&&entryConfirmed&&dayConfirmed&&nutritionStatus!=="error"?nutritionDays:{},nutritionRange,nutritionStatus,nutritionError,nutritionSaving,
-      nutritionGoals:verified&&phase==="ready"?nutritionGoals:null,nutritionGoalsStatus,nutritionGoalsError,goalsSaving});
+      nutritionGoals:verified&&phase==="ready"?nutritionGoals:null,nutritionGoalsStatus,nutritionGoalsError,goalsSaving,
+      fitnessRows:verified&&phase==="ready"&&fitnessConfirmed&&["ready","cached"].includes(fitnessStatus)?fitnessRows:[],fitnessRange,fitnessStatus,fitnessError,fitnessSaving});
   }
   function stopPersonal(){
     personalUnsub?.(); personalUnsub=undefined; personalGeneration++;
@@ -215,7 +258,12 @@ export async function makeCloud({ onChange, onError }) {
     nutritionGoalsUnsub?.();nutritionGoalsUnsub=undefined;goalsGeneration++;
     nutritionGoals=null;nutritionGoalsStatus="idle";nutritionGoalsError="";
   }
+  function stopFitness(){
+    fitnessUnsub?.();fitnessUnsub=undefined;fitnessGeneration++;
+    fitnessRows=[];fitnessRange=null;fitnessStatus="idle";fitnessError="";fitnessConfirmed=false;
+  }
   function stop(){
+    stopFitness();fitnessSaving=false;
     stopNutritionWindow();stopGoals();nutritionSaving=goalsSaving=false;
     stopPortions();
     stopPersonal();
@@ -450,6 +498,54 @@ export async function makeCloud({ onChange, onError }) {
       });
     }finally{if(still(n)){goalsSaving=false;emit();}}
   }
+  function watchFitness(from,to,force=false){
+    assertReady();
+    if(!logDate(from)||!logDate(to)||from>to||(new Date(to+"T12:00:00Z")-new Date(from+"T12:00:00Z"))>45*86400000)
+      throw new Error("Invalid fitness date range.");
+    if(fitnessSaving||(!force&&fitnessRange?.from===from&&fitnessRange?.to===to))return;
+    stopFitness();fitnessRange={from,to};fitnessStatus="loading";
+    const n=epoch,uid=user.uid,g=fitnessGeneration;
+    const current=()=>still(n)&&g===fitnessGeneration&&verified&&user?.uid===uid&&fitnessStatus!=="error";
+    function fail(error){
+      if(!current())return;
+      fitnessRows=[];fitnessConfirmed=false;fitnessStatus="error";
+      fitnessError=error?.code==="permission-denied"?"Publish the Phase 4 Firestore rules to enable your private fitness log.":"Could not load your fitness log. Reconnect and retry.";
+      emit();
+    }
+    try{
+      fitnessUnsub=onSnapshot(query(fitnessRef(uid),where("date",">=",from),where("date","<=",to)),{includeMetadataChanges:true},snap=>{
+        if(!current()||snap.metadata.hasPendingWrites)return;
+        if(snap.metadata.fromCache){if(fitnessConfirmed){fitnessStatus="cached";emit();}return;}
+        try{
+          fitnessRows=snap.docs.map(ds=>({id:ds.id,...validateFitness(ds.id,ds.data())}))
+            .filter(d=>d.date>=from&&d.date<=to).sort((a,b)=>a.id.localeCompare(b.id));
+          fitnessConfirmed=true;fitnessStatus="ready";fitnessError="";emit();
+        }catch(error){fail(error);}
+      },fail);
+    }catch(error){fail(error);}
+    emit();
+  }
+  async function mutateFitness(id,input,expected){
+    assertReady();
+    if(!navigator.onLine||fitnessStatus!=="ready"||!fitnessRange||fitnessSaving)
+      throw new Error("Connect and load your private fitness log before editing.");
+    const value=input===null?null:validateFitness(id,input),base=expected===null?null:validateFitness(id,expected);
+    const date=(value||base)?.date;
+    if(!date||date<fitnessRange.from||date>fitnessRange.to||(value&&base&&(value.date!==base.date||value.kind!==base.kind)))
+      throw new Error("Open the record's date before editing.");
+    const n=epoch,uid=user.uid,ref=fitnessDoc(uid,id);
+    fitnessSaving=true;emit();
+    try{
+      await runTransaction(db,async tx=>{
+        if(!still(n)||user?.uid!==uid)throw new Error("Your account changed.");
+        const snap=await tx.get(ref),remote=snap.exists()?validateFitness(id,snap.data()):null;
+        if(JSON.stringify(remote)!==JSON.stringify(base))
+          throw new Error("This fitness record changed on another device. Cancel and reopen the latest record.");
+        if(!still(n)||user?.uid!==uid)throw new Error("Your account changed.");
+        if(value)tx.set(ref,{...value,updatedAt:serverTimestamp()});else tx.delete(ref);
+      });
+    }finally{if(still(n)){fitnessSaving=false;emit();}}
+  }
   function begin(nextUser){
     stop(); epoch++; const n=epoch;
     user=nextUser; verified=false; meta=null; weekRows={}; prefs=profileFrom(null); activeRotation="";
@@ -562,6 +658,8 @@ export async function makeCloud({ onChange, onError }) {
     retry: () => begin(auth.currentUser),
     retryPersonal: () => {assertReady(); if(!personalSaving)listenPersonal(epoch,user.uid);},
     savePersonal,
+    watchFitness,
+    mutateFitness,
     watchNutrition,
     mutateNutritionEntry,
     setNutritionComplete,

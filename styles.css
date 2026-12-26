@@ -81,3 +81,24 @@
 .nutrition-link{width:100%}
 @media(min-width:760px){.nutrition-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:480px){.bottom-nav{gap:1px;padding-left:3px;padding-right:3px}.nav-btn{min-width:0;font-size:10px;padding-inline:0}.nav-btn span{white-space:nowrap}.nav-btn svg{width:20px;height:20px}.nutrition-date-nav{gap:4px;grid-template-columns:36px minmax(0,1fr) 36px auto}.nutrition-date-nav .icon-button{width:36px}.nutrition-date-nav .button{padding-inline:9px}}
+
+/* Phase 4 private fitness journal */
+.fitness-fields .fitness-wide{grid-column:1/-1}
+.fitness-heading{flex-wrap:wrap}
+.fitness-details{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.fitness-details>div{display:grid;gap:2px;min-width:0;background:var(--soft);border-radius:12px;padding:9px 11px}
+.fitness-value{font-size:14px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.fitness-record{display:grid;gap:8px;min-width:0}.fitness-record+.fitness-record{border-top:1px solid var(--border);padding-top:12px}
+.fitness-template{background:var(--soft);border-radius:13px;padding:12px;display:grid;gap:8px}
+.fitness-template details p{margin:6px 0}.fitness-template summary{cursor:pointer;font-weight:650}
+.fitness-history>span:first-child{min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){
+ .bottom-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+ .nav-btn{min-height:44px;max-width:none;font-size:11px}
+ main{padding-bottom:calc(126px + env(safe-area-inset-bottom))}
+ #toast{bottom:calc(116px + env(safe-area-inset-bottom))}
+}
+.fitness-history-group{border-top:1px solid var(--border);padding-top:10px;min-width:0}
+.fitness-history-group summary{font-weight:650;cursor:pointer;overflow-wrap:anywhere;padding:4px 0;min-height:32px}
+.fitness-history-group .fitness-details{margin-top:10px}
+.fitness-strength-history{width:100%}

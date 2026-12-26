@@ -1,8 +1,58 @@
-# Meal Planner · Version 2.4 (Phase 3)
+# Meal Planner · Version 2.5 (Phase 4)
 
-The existing four-week meal planner, upgraded with Firebase Authentication (Google sign-in), Cloud Firestore shared storage, and persistent offline caching.
+The existing shared Meal Planner with private Google-account profiles, nutrition diaries, and now fitness tracking.
 
 **Live URL:** https://bhite1.github.io/meal-planner/
+
+## Version 2.5 — Phase 4: private personal fitness journal
+
+### Upgrade from the working v2.4 installation
+
+1. Keep a private backup of the active Firestore rules. In the existing Firebase Console project, publish the complete separately supplied **firestore-phase4.rules.txt**. It preserves the previous permissions and adds only one validated UID-owned fitness collection.
+2. Upload **meal-planner-v2.5-phase4.zip** to the root of the existing GitHub Codespace repository. Do not upload the rules file or the source fitness documents to the public repository. Back up any uncommitted changes.
+3. Run:
+
+```bash
+git status
+unzip -o meal-planner-v2.5-phase4.zip
+rm meal-planner-v2.5-phase4.zip
+git add app.js firebase-sync.js index.html styles.css sw.js README.md
+git commit -m "Version 2.5: private fitness tracker"
+git push origin main
+```
+
+4. Wait for GitHub Pages to deploy and reload the PWA online on both users' devices. Do not reinitialize the household, clear cached data, or import a meal plan.
+5. Open the new **Fitness** tab. Existing plans, portions, recipes, Safeway links, checklists, profile preferences and nutrition records retain their original storage and functionality.
+
+### Fitness tracker
+
+- **Day:** log actual activity status, planned session, gym and cardio minutes, cardio type/details and distance, steps, sleep, water, optional body weight, recovery/symptoms and notes. All fields are optional.
+- **Strength log:** add a record for an exercise, workout, and up to three actual sets of load and repetitions, with optional notes. More sets can be recorded in additional exercise entries. Edit or delete records. At least one set of positive repetitions is required. Blank load is unknown; zero can indicate bodyweight.
+- **Measurements:** one optional record per date for waist, chest, left/right arms and thighs, photo-saved indicator and notes. Photos themselves are NOT uploaded.
+- **Week and Month:** date-bounded summaries of actual gym-session days, gym/cardio minutes, recorded steps, sleep and weight averages, signed weight change between the first and last recorded weigh-ins in the selected period, strength counts, and expandable per-exercise and measurement history. Missing values stay missing; zero is counted only when explicitly recorded. Weight change is not a proxy for muscle gain.
+- **Weekly check-in:** Monday–Sunday, matching Nutrition. Record optional planned gym days, wins, recovery and next-week adjustments. The nutrition diary's existing period summaries remain separate and unchanged.
+- **Template:** either user can choose the starter fitness template in their personal Profile. This exposes optional Upper A/B and Lower A/B session/exercise suggestions, not scheduled or prescribed workouts. Custom exercises remain available. No starting weight, targets, injuries, dates, logs or personal notes from the source templates are preloaded or copied to either user.
+- **Units:** Fitness uses the saved profile's US or metric preference (kg/cm/km/L are the canonical stored units). Open editors keep their original units even if the profile is subsequently changed; existing entries are displayed in the current preference without reinterpreting stored data. Water remains liters. If the private profile is unavailable, the default display is US units.
+
+### Privacy and sync
+
+Fitness records live under `households/meal-planner/members/{uid}/fitnessRecords/{recordId}`. Each record has an independent date, kind and server timestamp. The one-per-date activity, measurement and weekly-review documents use stable date IDs; exercise entries use unique IDs. Weekly reviews are keyed by the Monday of the selected week. The rules require the verified allowlisted Google account and matching UID for all reads, lists and mutations, exact type-specific fields, bounded strings/numbers, and server timestamps. The client validates calendar dates, input fields, units and record identity. Existing rules are unchanged.
+
+Fitness loads lazily with one date-bounded listener (the selected calendar month plus its selected week). As with Nutrition, new ranges and auth sessions wait for server confirmation, even if the range is empty; first sync may take time. The last confirmed range can be viewed offline, but editing requires an online transaction. Concurrent changes to the same record reject stale edits; independent records remain independent. Missing Phase 4 rules produce an isolated Fitness error and do not deny the existing app. Sign-out clears private fitness records/drafts from UI memory. Trusted-device browser persistence can retain private fitness data on disk; use personal trusted devices.
+
+No records are tied to a shared meal rotation, and fitness history is not included in shared plan backups or affected by plan imports. The original spreadsheet and nutrition document are not used at runtime. The phone navigation becomes two rows to preserve usable tap targets with the new tab.
+
+### Post-deployment checks
+
+- Both users: confirm existing plans, shopping/cooking checks, portions, nutrition history, and profiles remain present.
+- Log different activity values, exercise sets and measurement records under each account. Sign out and switch accounts; only the signed-in user's records should appear.
+- Save a weekly check-in. Verify Week and Month summaries, date changes, edits, deletes, optional template selection and unit changes.
+- Verify offline read-only behavior and existing queued checklist sync. Confirm fitness and nutrition histories survive a new meal rotation.
+- In Firebase Rules Playground / Emulator, verify valid owner reads and writes are allowed and unauthenticated, non-allowlisted and cross-UID reads/writes/lists/deletes are denied. Verify malformed fitness rows are rejected. Check existing permissions as before.
+
+Local Node UI regression and simulated Firebase checks pass, including two-account privacy, delayed/cache-only reads, missing versus zero data, transaction conflicts, rules-error fallback and rotation isolation. These tests do not execute production Firestore Rules. A real browser and Firestore emulator were unavailable here; production verification is still required after deployment.
+
+## Historical Phase 3 installation notes (already deployed)
 
 ## Version 2.4 — Phase 3: private personal nutrition tracking
 

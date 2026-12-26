@@ -12,6 +12,7 @@ let cloud=null,cloudState=null,sharedReady=false,rotationId='',dataFingerprint='
 let openBatchKey='',portionMemo=null,portionFingerprint='';
 let profileDraft=null,profileBase=null,profileNotice='';
 const icons={
+  fitness:'<path d="M4 9v6m4-8v10m8-10v10m4-8v6M8 12h8M2 12h2m16 0h2"/>',
   nutrition:'<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M18 3c-2 2-4 5-4 8h4v10M18 3v8"/>',
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   today:'<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
@@ -163,7 +164,7 @@ function portionStatusView(){
 function weekDays(){return plan.days.slice(week*7,week*7+7)}
 function weekRange(){return dateLabel(dateOf(week*7),{month:'short',day:'numeric'})+' – '+dateLabel(dateOf(Math.min(week*7+6,plan.days.length-1)),{month:'short',day:'numeric'})}
 function weekTabs(){return '<div class="week-tabs" style="grid-template-columns:repeat('+Math.ceil(plan.days.length/7)+',minmax(0,1fr))" aria-label="Choose week">'+Array.from({length:Math.ceil(plan.days.length/7)},(_,i)=>'<button data-action="week" data-value="'+i+'" class="'+(week===i?'active':'')+'" aria-pressed="'+(week===i)+'">Week '+(i+1)+'</button>').join('')+'</div>'}
-function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['nutrition','Nutrition'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
+function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['nutrition','Nutrition'],['fitness','Fitness'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
 function heading(title,sub,action=''){return '<div class="page-heading"><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="muted small">'+esc(sub)+'</p>':'')+'</div>'+action+'</div>'}
 function dateNav(){let t=dayIndexToday();return '<div class="day-nav"><button class="icon-button" data-action="prev" aria-label="Previous day" '+(selectedDay===0?'disabled':'')+'>'+svg('previous')+'</button><div class="date">'+esc(dateLabel(dateOf(selectedDay),{weekday:'long',month:'short',day:'numeric'}))+'<br><span class="small muted">Week '+(Math.floor(selectedDay/7)+1)+' · Day '+(selectedDay+1)+(selectedDay===t?' · Today':'')+'</span></div><button class="icon-button" data-action="next" aria-label="Next day" '+(selectedDay===plan.days.length-1?'disabled':'')+'>'+svg('next')+'</button></div>'}
 function portionPicker(m){
@@ -456,6 +457,210 @@ async function nutritionMutation(promise,date=nutritionDate,after=null){
   }
 }
 
+// Phase 4: private fitness journal. Store canonical kg, cm, km and L;
+// forms use the signed-in person's unit preference, frozen while editing.
+const FIT_STATUS=[['','Not recorded'],['gym','Gym session'],['cardio','Cardio'],['recovery','Active recovery'],['rest','Rest'],['other','Other']];
+const FIT_TEMPLATE={
+  'Upper A':['Machine chest press','Seated cable row','Chest-supported row','Dumbbell biceps curl','Rope triceps pushdown'],
+  'Upper B':['Neutral-grip lat pulldown','Machine chest press','Machine low row','Hammer curl','Cable triceps extension'],
+  'Lower A':['Leg press','Seated hamstring curl','Leg extension','Bodyweight reverse lunge','Seated calf raise','Reverse crunch'],
+  'Lower B':['Bodyweight squat','Machine hip thrust','Hamstring curl','Low step-up','Hip abduction machine','Abdominal heel taps']
+};
+const FIT_FIELDS={
+ activity:[
+  ['planned','Planned session','text',80],['status','Actual activity','select',FIT_STATUS],
+  ['gymMinutes','Gym time','number',1440,'min'],['cardioMinutes','Cardio time','number',1440,'min'],
+  ['cardioType','Cardio type','text',80],['cardioDetails','Speed / incline / resistance','text',120],
+  ['distanceKm','Distance','number',1000,'km'],['steps','Steps','int',200000,''],
+  ['sleepHours','Sleep','number',24,'h'],['waterL','Water','number',30,'L'],['weightKg','Weight (optional)','positive',1000,'kg'],
+  ['symptoms','Symptoms / modifications','area',300],['recovery','Energy / recovery','area',300],['notes','Notes','area',500]],
+ strength:[
+  ['workout','Workout','text',80],['exercise','Exercise','text',120],
+  ['load1Kg','Set 1 load','number',2000,'kg'],['reps1','Set 1 reps','int',1000,''],
+  ['load2Kg','Set 2 load','number',2000,'kg'],['reps2','Set 2 reps','int',1000,''],
+  ['load3Kg','Set 3 load','number',2000,'kg'],['reps3','Set 3 reps','int',1000,''],
+  ['notes','Notes / modifications','area',500]],
+ measurement:[
+  ['waistCm','Waist','positive',500,'cm'],['chestCm','Chest','positive',500,'cm'],
+  ['leftArmCm','Left arm','positive',500,'cm'],['rightArmCm','Right arm','positive',500,'cm'],
+  ['leftThighCm','Left thigh','positive',500,'cm'],['rightThighCm','Right thigh','positive',500,'cm'],
+  ['photo','Photo saved separately?','select',[['','Not recorded'],['yes','Yes'],['no','No']]],['notes','Notes','area',500]],
+ review:[['plannedGym','Planned gym sessions for this week','int',7,''],['wins','Strength / stamina wins','area',500],
+  ['recovery','Recovery / symptoms','area',500],['adjustments','Next-week adjustments','area',500]]
+};
+const FIT_LABELS={activity:'Activity & recovery',strength:'Strength exercise',measurement:'Measurements',review:'Weekly check-in'};
+let fitnessDate='',fitnessTab='day',fitnessEditor=null,fitnessDraft=null,fitnessNotice='',fitnessUiGeneration=0;
+function resetFitnessUI(){fitnessDate='';fitnessTab='day';fitnessEditor=fitnessDraft=null;fitnessNotice='';fitnessUiGeneration++;}
+function fitnessUnits(){return cloudState?.personal?.units==='metric'?'metric':'imperial'}
+function fitnessUnit(unit,units=fitnessUnits()){
+  if(units==='imperial')return ({kg:'lb',cm:'in',km:'mi'})[unit]||unit;
+  return unit;
+}
+function fitnessFactor(unit,units=fitnessUnits()){return units==='imperial'?({kg:.45359237,cm:2.54,km:1.609344})[unit]||1:1}
+function fitnessDisplay(value,unit,units=fitnessUnits()){
+  return value===null||value===undefined?'':String(Number((value/fitnessFactor(unit,units)).toFixed(3)));
+}
+function fitnessValue(value,unit,units=fitnessUnits()){
+  return value===null||value===undefined?'—':nutritionNumber(value/fitnessFactor(unit,units))+(unit?' '+fitnessUnit(unit,units):'');
+}
+function fitnessRows(start=fitnessDate,end=start){return (cloudState?.fitnessRows||[]).filter(e=>e.date>=start&&e.date<=end)}
+function fitnessRecord(id){return (cloudState?.fitnessRows||[]).find(e=>e.id===id)||null}
+function fitnessID(kind,date){return date+'_'+(kind==='strength'?'s_'+crypto.randomUUID():({activity:'a',measurement:'m',review:'r'}[kind]))}
+function fitnessCanEdit(){return cloudState?.online!==false&&cloudState?.fitnessStatus==='ready'&&!cloudState?.fitnessSaving}
+function watchFitnessDate(force=false){
+  if(!fitnessDate)fitnessDate=ymd(new Date());
+  const w=nutritionWindow(fitnessDate);
+  cloud?.watchFitness(w.from,w.to,force);
+}
+function changeFitnessDate(date,tab=fitnessTab){
+  if(!validDate(date)||date<'1900-01-01'||date>ymd(new Date())||cloudState?.fitnessSaving)return;
+  if((date!==fitnessDate||tab!==fitnessTab)&&fitnessEditor&&!confirm('Discard the unfinished fitness record?')){render();return;}
+  if(date!==fitnessDate||tab!==fitnessTab){fitnessEditor=fitnessDraft=null;fitnessNotice='';}
+  fitnessDate=date;fitnessTab=tab;watchFitnessDate();render();
+}
+function openFitnessEditor(kind,record=null){
+  if(!fitnessCanEdit()||!Object.hasOwn(FIT_FIELDS,kind))return;
+  if(fitnessEditor&&!confirm('Discard the unfinished fitness record?'))return;
+  const date=kind==='review'?nutritionWindow(fitnessDate).weekStart:fitnessDate;
+  if(record&&(record.kind!==kind||record.date!==date))return;
+  const id=record?.id||fitnessID(kind,date);
+  const units=fitnessUnits(),base=record?{...record}:fitnessRecord(id);
+  fitnessEditor={id,kind,date,base,units};
+  fitnessDraft=Object.fromEntries(FIT_FIELDS[kind].map(([key,,type,,unit])=>[key,['number','positive','int'].includes(type)?fitnessDisplay(base?.[key],unit,units):base?.[key]??'']));
+  if(kind==='strength'&&!base){fitnessDraft.workout=fitnessRows().find(e=>e.kind==='activity')?.planned||'';}
+  fitnessNotice='';render();$('fitness-editor')?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+}
+function captureFitnessDraft(){
+  if(!fitnessEditor||!$('fitness-form'))return;
+  for(const [key] of FIT_FIELDS[fitnessEditor.kind])if($('fit-'+key))fitnessDraft[key]=$('fit-'+key).value;
+}
+function fitnessFormData(){
+  const {kind,date,base,units}=fitnessEditor, data={kind,date};
+  for(const [key,label,type,max,unit] of FIT_FIELDS[kind]){
+    const raw=fitnessDraft[key].trim();
+    if(['number','positive','int'].includes(type)){
+      if(raw===''){data[key]=null;continue;}
+      const v=Number(raw),factor=fitnessFactor(unit,units);
+      const n=base?.[key]!=null&&raw===fitnessDisplay(base[key],unit,units)?base[key]:Number((v*factor).toFixed(6));
+      if(!Number.isFinite(n)||n<0||n>max||(type==='positive'&&n===0)||(type==='int'&&!Number.isInteger(n)))throw new Error('Check '+label+'.');
+      data[key]=n;
+    }else data[key]=raw;
+  }
+  return data;
+}
+function fitnessField(field){
+  const [key,label,type,max,unit]=field, v=fitnessDraft[key]??'', units=fitnessEditor.units;
+  const numeric=['number','positive','int'].includes(type), required=key==='exercise'?' required':'';
+  let input;
+  if(type==='select')input='<select class="field" id="fit-'+key+'">'+max.map(([k,l])=>'<option value="'+esc(k)+'" '+(k===v?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
+  else if(type==='area')input='<textarea class="field" rows="3" maxlength="'+max+'" id="fit-'+key+'">'+esc(v)+'</textarea>';
+  else if(numeric)input='<input class="field" id="fit-'+key+'" type="number" min="0" step="'+(type==='int'?'1':'any')+'" inputmode="'+(type==='int'?'numeric':'decimal')+'" placeholder="Blank" value="'+esc(v)+'">';
+  else input='<input class="field" id="fit-'+key+'" maxlength="'+max+'" value="'+esc(v)+'"'+required+(cloudState?.personal?.templateId==='starter-v1'&&['planned','workout','exercise'].includes(key)?' list="fit-'+(key==='exercise'?'exercises':'workouts')+'"':'')+'>';
+  return '<label class="'+(type==='area'?'fitness-wide':'')+'"><span class="setting-label">'+esc(label+(numeric&&unit?' ('+fitnessUnit(unit,units)+')':''))+'</span>'+input+'</label>';
+}
+function fitnessTemplateView(kind){
+  if(cloudState?.personal?.templateId!=='starter-v1'||!['activity','strength'].includes(kind))return '';
+  return '<div class="fitness-template"><p class="small muted">Optional starter template — choose or type your own session or exercise. Use only movements appropriate for you; upper-body movements require appropriate clearance if you have an injury. Record what you actually did.</p>'+
+    '<label><span class="setting-label">Choose starter session (optional)</span><select class="field" id="fit-template-session"><option value="">Choose or type your own below</option>'+Object.keys(FIT_TEMPLATE).concat(['Cardio','Active recovery','Rest']).map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select></label>'+
+    '<datalist id="fit-workouts">'+Object.keys(FIT_TEMPLATE).concat(['Cardio','Active recovery','Rest']).map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist>'+
+    (kind==='strength'?'<label><span class="setting-label">Choose template exercise (optional)</span><select class="field" id="fit-template-exercise"><option value="">Choose or type your own below</option>'+Object.entries(FIT_TEMPLATE).map(([group,items])=>'<optgroup label="'+esc(group)+'">'+items.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</optgroup>').join('')+'</select></label><datalist id="fit-exercises">'+[...new Set(Object.values(FIT_TEMPLATE).flat())].map(v=>'<option value="'+esc(v)+'"></option>').join('')+'</datalist><details><summary>Starter exercise list</summary>'+Object.entries(FIT_TEMPLATE).map(([k,a])=>'<p class="small"><strong>'+esc(k)+':</strong> '+a.map(esc).join(', ')+'</p>').join('')+'</details>':'')+'</div>';
+}
+function fitnessEditorView(){
+  if(!fitnessEditor||!fitnessDraft)return '';
+  const {kind,base,units}=fitnessEditor, locked=!fitnessCanEdit()?'disabled':'';
+  const help=kind==='strength'?'Record up to three actual sets per entry. For additional sets, add another exercise entry. Leave unused sets blank; zero load can indicate bodyweight.':
+    kind==='measurement'?'All measurements are optional. Only record whether a photo was saved elsewhere; photos are not uploaded.':
+    kind==='review'?'Review your week and write optional notes for the next one.':'Enter actual activity and recovery. All fields are optional. Leave unrecorded numbers blank.';
+  return '<section class="card nutrition-editor" id="fitness-editor"><h2>'+esc((base?'Edit ':'Log ')+FIT_LABELS[kind])+'</h2><p class="small muted">'+esc(help)+'</p>'+
+    '<form id="fitness-form"><fieldset '+locked+'>'+fitnessTemplateView(kind)+'<div class="nutrition-form-grid fitness-fields">'+FIT_FIELDS[kind].map(fitnessField).join('')+'</div>'+
+    (units!==fitnessUnits()?'<p class="small muted">This open form uses the units selected when you opened it.</p>':'')+
+    '<div class="nutrition-actions"><button class="button" type="submit">'+(cloudState?.fitnessSaving?'Saving…':'Save record')+'</button><button class="button secondary" type="button" data-action="fit-cancel" '+(cloudState?.fitnessSaving?'disabled':'')+'>Cancel</button></div></fieldset></form></section>';
+}
+function fitnessActions(e){
+  return '<div class="row nutrition-entry-actions"><button class="text-button" data-action="fit-edit" data-value="'+esc(e.id)+'" '+(!fitnessCanEdit()?'disabled':'')+'>Edit</button><button class="text-button" data-action="fit-delete" data-value="'+esc(e.id)+'" '+(!fitnessCanEdit()?'disabled':'')+'>Delete</button></div>';
+}
+function fitnessDetails(e){
+  const fields=FIT_FIELDS[e.kind];
+  return '<div class="fitness-details">'+fields.filter(([k])=>!(e.kind==='strength'&&k==='exercise')&&e[k]!==null&&e[k]!==''&&e[k]!==undefined).map(([k,label,type,options,unit])=>{
+    const val=type==='select'?options.find(([v])=>v===e[k])?.[1]||e[k]:['number','int','positive'].includes(type)?fitnessValue(e[k],unit):e[k];
+    return '<div><span class="small muted">'+esc(label)+'</span><span class="fitness-value">'+esc(val)+'</span></div>';
+  }).join('')+'</div>';
+}
+function fitnessCard(kind,records){
+  const add=kind==='strength'||!records.length;
+  return '<section class="card nutrition-editor"><div class="row between fitness-heading"><h2>'+esc(kind==='strength'?'Strength log':FIT_LABELS[kind])+'</h2>'+
+    (add?'<button class="button secondary" data-action="fit-add" data-value="'+kind+'" '+(!fitnessCanEdit()?'disabled':'')+'>'+(kind==='strength'?'Add exercise':'Log')+'</button>':'')+'</div>'+
+    (!records.length?'<p class="small muted">No '+(kind==='strength'?'exercises':'record')+' logged yet.</p>':records.map(e=>'<div class="fitness-record">'+(e.kind==='strength'?'<h3>'+esc(e.exercise)+'</h3>':'')+fitnessDetails(e)+fitnessActions(e)+'</div>').join(''))+'</section>';
+}
+function fitnessDailyView(){
+  const rows=fitnessRows();
+  return '<div class="stack">'+fitnessEditorView()+fitnessCard('activity',rows.filter(e=>e.kind==='activity'))+fitnessCard('strength',rows.filter(e=>e.kind==='strength'))+fitnessCard('measurement',rows.filter(e=>e.kind==='measurement'))+'</div>';
+}
+function fitnessStats(start,end){
+  const rows=fitnessRows(start,end),daily=rows.filter(e=>e.kind==='activity'),strength=rows.filter(e=>e.kind==='strength'),measurements=rows.filter(e=>e.kind==='measurement');
+  const values=key=>daily.filter(e=>typeof e[key]==='number').sort((a,b)=>a.date.localeCompare(b.date)).map(e=>e[key]);
+  const stat=(key,avg=false)=>{const v=values(key);return {count:v.length,value:v.length?v.reduce((a,b)=>a+b,0)/(avg?v.length:1):null};};
+  const weights=values('weightKg');
+  return {rows,daily,strength,measurements,gym:daily.filter(e=>e.status==='gym').length,cardio:stat('cardioMinutes'),gymTime:stat('gymMinutes'),steps:stat('steps',true),sleep:stat('sleepHours',true),weight:stat('weightKg',true),weightChange:weights.length>=2?weights.at(-1)-weights[0]:null};
+}
+function fitnessStrengthHistory(records){
+  if(!records.length)return '';
+  const groups=new Map();
+  for(const e of records){const key=e.exercise.trim().toLowerCase();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(e);}
+  const sets=e=>[1,2,3].filter(i=>e["reps"+i]!=null||e["load"+i+"Kg"]!=null).map(i=>{
+    const load=e["load"+i+"Kg"],reps=e["reps"+i];
+    return (load===null?'Load not recorded':fitnessValue(load,"kg"))+' × '+(reps===null?'—':reps)+' reps';
+  }).join(' · ');
+  return '<section class="card nutrition-editor"><h2>Strength history</h2><p class="small muted">Compare actual sets for the same exercise and equipment; no estimated strength or automatic load increases.</p>'+[...groups.values()].sort((a,b)=>a[0].exercise.localeCompare(b[0].exercise)).map(list=>'<details class="fitness-history-group"><summary>'+esc(list[0].exercise)+' · '+list.length+' record(s)</summary>'+list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(e=>'<button class="nutrition-history-row fitness-history fitness-strength-history" data-action="fit-open-day" data-value="'+e.date+'"><span><strong>'+esc(dateLabel(parseDate(e.date),{month:"short",day:"numeric"}))+'</strong><span class="small muted">'+esc(sets(e))+'</span></span><span class="chev" aria-hidden="true">›</span></button>').join('')+'</details>').join('')+'</section>';
+}
+function fitnessMeasurementHistory(records){
+  if(!records.length)return '';
+  const sorted=records.slice().sort((a,b)=>b.date.localeCompare(a.date));
+  return '<section class="card nutrition-editor"><h2>Measurement history</h2>'+sorted.map(e=>'<details class="fitness-history-group"><summary>'+esc(dateLabel(parseDate(e.date),{month:"short",day:"numeric",year:"numeric"}))+'</summary>'+fitnessDetails(e)+'<button class="text-button" data-action="fit-open-day" data-value="'+e.date+'">Open date</button></details>').join('')+'</section>';
+}
+function fitnessPeriodView(){
+  const w=nutritionWindow(fitnessDate),weekly=fitnessTab==='week',start=weekly?w.weekStart:w.first,end=weekly?w.weekEnd:w.last,s=fitnessStats(start,end);
+  const metric=(label,v,unit,detail='')=>'<div class="nutrition-metric"><span class="small muted">'+esc(label)+'</span><strong>'+esc(fitnessValue(v,unit))+'</strong><span class="small muted">'+esc(detail)+'</span></div>';
+  const review=weekly?fitnessRecord(w.weekStart+'_r'):null;
+  const days=[];for(let date=start;date<=end&&date<=ymd(new Date());date=shiftNutritionDate(date,1))days.push(date);
+  return '<div class="stack">'+fitnessEditorView()+'<section class="card nutrition-editor"><h2>'+(weekly?'Weekly':'Monthly')+' fitness review</h2><p class="small muted">'+esc(dateLabel(parseDate(start),{month:'short',day:'numeric'}))+' – '+esc(dateLabel(parseDate(end),{month:'short',day:'numeric',year:'numeric'}))+'</p>'+
+    '<div class="nutrition-metrics">'+metric('Gym session days',s.daily.some(e=>e.status)?s.gym:null,'',review?.plannedGym!=null?'Planned: '+review.plannedGym:'Actual status')+
+    metric('Gym time',s.gymTime.value,'min',s.gymTime.count+' recorded day(s)')+metric('Cardio time',s.cardio.value,'min',s.cardio.count+' recorded day(s)')+
+    metric('Avg steps',s.steps.value,'',s.steps.count+' recorded day(s)')+metric('Avg sleep',s.sleep.value,'h',s.sleep.count+' recorded day(s)')+
+    metric('Avg weight',s.weight.value,'kg',s.weight.count+' weigh-in(s)')+metric('Weight change',s.weightChange,'kg','First to last weigh-in in range')+
+    metric('Strength exercises',s.strength.length,'','Saved exercise records')+'</div><p class="small muted">Averages and totals use recorded values only. Missing data is not zero. Weight change alone is not a measure of muscle gain.</p></section>'+
+    (weekly?fitnessCard('review',review?[review]:[]): '')+
+    '<section class="card nutrition-editor"><h2>Activity history</h2><div class="nutrition-history">'+days.map(date=>{
+      const records=s.rows.filter(e=>e.date===date),a=records.find(e=>e.kind==='activity'),n=records.filter(e=>e.kind==='strength').length,hasMeasure=records.some(e=>e.kind==='measurement');
+      const summary=[a?((a.status?FIT_STATUS.find(([k])=>k===a.status)?.[1]:'Activity logged')||'Activity'):'',n?n+' exercise(s)':'',hasMeasure?'Measurements':''].filter(Boolean).join(' · ');
+      return '<button class="nutrition-history-row fitness-history" data-action="fit-open-day" data-value="'+date+'"><span><strong>'+esc(dateLabel(parseDate(date),{weekday:'short',month:'short',day:'numeric'}))+'</strong><span class="small muted">'+esc(summary||'No activity log')+'</span></span><span>'+esc(a?.weightKg!=null?fitnessValue(a.weightKg,'kg'):'')+'<span class="chev" aria-hidden="true">›</span></span></button>';
+    }).join('')+'</div></section>'+fitnessStrengthHistory(s.strength)+fitnessMeasurementHistory(s.measurements)+'</div>';
+}
+function fitnessView(){
+  if(!fitnessDate)fitnessDate=ymd(new Date());
+  const busy=cloudState?.fitnessSaving,online=cloudState?.online!==false,status=cloudState?.fitnessStatus;
+  const w=nutritionWindow(fitnessDate),range=cloudState?.fitnessRange,loaded=['ready','cached'].includes(status)&&range?.from===w.from&&range?.to===w.to;
+  return heading('My fitness','Private activity, strength and progress · '+(cloudState?.personal?.displayName||cloudState?.user?.displayName||'Your account'))+
+    '<div class="nutrition-date-nav"><button class="icon-button" data-action="fit-prev" aria-label="Previous fitness day" '+(busy||fitnessDate<='1900-01-01'?'disabled':'')+'>'+svg('previous')+'</button><label><span class="small muted">Log date</span><input id="fitness-date" type="date" class="field" min="1900-01-01" max="'+ymd(new Date())+'" value="'+fitnessDate+'" '+(busy?'disabled':'')+'></label><button class="icon-button" data-action="fit-next" aria-label="Next fitness day" '+(busy||fitnessDate>=ymd(new Date())?'disabled':'')+'>'+svg('next')+'</button><button class="button secondary" data-action="fit-today" '+(busy?'disabled':'')+'>Today</button></div>'+
+    '<div class="week-tabs nutrition-tabs">'+[['day','Day'],['week','Week'],['month','Month']].map(([key,label])=>'<button data-action="fit-tab" data-value="'+key+'" class="'+(fitnessTab===key?'active':'')+'" aria-pressed="'+(fitnessTab===key)+'" '+(busy?'disabled':'')+'>'+label+'</button>').join('')+'</div>'+
+    (fitnessNotice?'<p class="notice" role="status">'+esc(fitnessNotice)+'</p>':'')+
+    (status==='error'?'<section class="card nutrition-editor"><h2>Fitness log unavailable</h2><p>'+esc(cloudState.fitnessError||'Could not load your private log.')+'</p><p class="small muted">Your existing meals, nutrition and profile still work.</p><button class="button secondary" data-action="fit-retry" '+(!online?'disabled':'')+'>Retry</button></section>':
+      !loaded?'<section class="card nutrition-editor"><h2>'+(!online?'Connect to load your fitness log':'Loading private fitness log…')+'</h2><p class="small muted">New date ranges require server confirmation, which may take a moment.</p><button class="button secondary" data-action="fit-retry" '+(!online?'disabled':'')+'>Retry</button></section>':
+      ((!online||status==='cached')?'<p class="notice">Last confirmed fitness data · reconnect to edit.</p>':'')+(busy?'<p class="notice" role="status">Saving fitness record…</p>':'')+(fitnessTab==='day'?fitnessDailyView():fitnessPeriodView()));
+}
+async function fitnessMutation(promise,editor=null){
+  const uid=cloudState?.user?.uid,g=fitnessUiGeneration;
+  try{
+    await promise;
+    if(cloudState?.user?.uid!==uid||g!==fitnessUiGeneration)return;
+    if(editor&&fitnessEditor===editor)fitnessEditor=fitnessDraft=null;
+    fitnessNotice='Saved.';if(active==='fitness')render();notify('Fitness saved.');
+  }catch(error){
+    if(cloudState?.user?.uid!==uid||g!==fitnessUiGeneration)return;
+    fitnessNotice=error?.message||'Fitness record was not saved.';if(active==='fitness')render();notify('Fitness record not saved.');
+  }
+}
+
 function readProfileForm(){
   return {displayName:$('profile-name').value,units:$('profile-units').value,
     dietaryPreferences:$('profile-food').value,fitnessGoals:$('profile-goals').value,
@@ -480,7 +685,7 @@ function profileView(){
   '<label><span class="setting-label">Dietary preferences</span><textarea class="field" id="profile-food" name="dietaryPreferences" rows="3" maxlength="300" placeholder="Optional">'+esc(values.dietaryPreferences)+'</textarea></label>'+
   '<label><span class="setting-label">Personal fitness goals</span><textarea class="field" id="profile-goals" name="fitnessGoals" rows="3" maxlength="500" placeholder="Optional">'+esc(values.fitnessGoals)+'</textarea></label>'+
   '<label><span class="setting-label">Workout plan starting point</span><select class="field" id="profile-template" name="templateId">'+option('none','Build my own plan',values.templateId)+option('starter-v1','Start from the fitness plan template',values.templateId)+'</select></label>'+
-  '<p class="small muted">This saves your choice for a future workout view. No personal targets, dates, results or injury information are copied from the template.</p>'+
+  '<p class="small muted">The Fitness tab offers optional exercise suggestions from your selected template. No personal targets, dates, results or injury information are copied from the template.</p>'+
   (changedElsewhere?'<p class="small warning" role="alert">Your profile changed on another device. Reset to the saved profile before editing again.</p>':'')+
   (profileNotice?'<p class="small warning" role="alert">'+esc(profileNotice)+'</p>':'')+
   '<button class="button" type="submit" '+(changedElsewhere?'disabled':'')+'>'+(busy?'Saving…':'Save profile')+'</button>'+
@@ -496,12 +701,12 @@ function settingsView(){
     '<div class="stack"><section class="card setting-group"><div class="row between"><div class="grow"><h2>Google account</h2><p class="small muted account-email">'+esc(u?.email||'')+'</p></div><span class="pill" id="settings-sync">'+esc(cloudState?.status||'Connecting')+'</span></div><p class="small muted">Both authorized accounts share shopping, cooking and plan data. Only you can read or change your personal preferences.</p><button class="button secondary" data-action="nav" data-value="profile">My profile</button><button class="button secondary" data-action="sign-out">Sign out</button></section>'+
     '<section class="card setting-group"><h2>Meal rotation</h2><label><span class="setting-label">Shared start date</span><input id="start-date" type="date" class="field" value="'+esc(state.startDate)+'" '+lock+'></label><p class="small muted">Choose a Sunday to align the original cooking days. Changing the date starts a new rotation for both users and clears progress. Plan changes require internet access.</p><button class="button" data-action="save-date" '+lock+'>Save shared start date</button></section>'+
     '<section class="card setting-group"><h2>Your preferences</h2><label><span class="setting-label">Your daily calorie target</span><select class="field" id="target-select">'+[1900,1950,2000,2050,2100].map(n=>'<option value="'+n+'" '+(n===state.dailyTarget?'selected':'')+'>'+format(n)+' calories</option>').join('')+'</select></label><p class="small muted">Your selected target is a display preference. It does not change portion sizes or grocery quantities.</p>'+plan.preferences.map(x=>'<p>✓ '+esc(x)+'</p>').join('')+'<p class="small muted">Check labels on packaged foods.</p></section>'+
-    '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan. Portion selections belong to the current rotation and reset to one each when a plan or backup is imported. Private nutrition logs are not part of shared backups and are not changed by a plan import.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
+    '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan. Portion selections belong to the current rotation and reset to one each when a plan or backup is imported. Private nutrition and fitness logs are not part of shared backups and are not changed by a plan import.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
     (legacyAvailable?'<div class="legacy-note"><h3>Previous local version</h3><p class="small muted">The old device data has been preserved. Export it any time; it will not overwrite shared data unless you import it deliberately.</p><button class="button secondary" data-action="export-legacy">Export previous device backup</button></div>':'')+'</section>'+
-    '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile and nutrition documents. Use only a trusted personal device. Profile and nutrition edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
+    '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile, nutrition and fitness documents. Use only a trusted personal device. Profile, nutrition and fitness edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
 }
-function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,nutrition:nutritionView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',nutrition:'My nutrition',profile:'My profile',settings:'Settings'}[active]);}
-function switchTo(tab){active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}if(tab==='nutrition')watchNutritionDate();render();statusDraw();window.scrollTo(0,0)}
+function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,nutrition:nutritionView,fitness:fitnessView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',nutrition:'My nutrition',fitness:'My fitness',profile:'My profile',settings:'Settings'}[active]);}
+function switchTo(tab){active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}if(tab==='nutrition')watchNutritionDate();if(tab==='fitness')watchFitnessDate();render();statusDraw();window.scrollTo(0,0)}
 function showRecipe(id,batchKey=''){
   openRecipe=id;openBatchKey=batchKey;
   scaledServings=batchKey?portionPlan().jobs.get(batchKey).servings:recipe(id).servings;
@@ -592,6 +797,7 @@ function receiveCloud(next){
   const previous=cloudState;cloudState=next;
   if(previous?.user?.uid!==next.user?.uid||next.phase!=='ready')resetProfileForm();
   if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetNutritionUI();
+  if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetFitnessUI();
   if(next.phase!=='ready'){
     if(DIALOG.open)DIALOG.close();
     sharedReady=false;plan=null;recipes=new Map();rotationId='';portionMemo=null;portionFingerprint='';dataFingerprint='';prefsFingerprint='';signedInUid='';state={...DEFAULTS,checks:{},cooked:{}};
@@ -608,7 +814,7 @@ function receiveCloud(next){
       setPlan(p);rotationId=next.meta.rotationId;signedInUid=next.user?.uid||'';
       state={...DEFAULTS,startDate:next.meta.startDate,checks:{},cooked:{}};
       selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7);
-      active=['profile','nutrition'].includes(active)&&signedInUid===previous?.user?.uid?active:'today';sharedReady=true;uiError='';
+      active=['profile','nutrition','fitness'].includes(active)&&signedInUid===previous?.user?.uid?active:'today';sharedReady=true;uiError='';
     }
     const data=JSON.stringify(next.weeks),pref=JSON.stringify(next.prefs),portion=JSON.stringify(next.portions||[]);
     let changed=isNew;
@@ -646,6 +852,11 @@ function receiveCloud(next){
       previous?.nutritionGoalsStatus!==next.nutritionGoalsStatus||previous?.nutritionGoalsError!==next.nutritionGoalsError||
       previous?.goalsSaving!==next.goalsSaving||JSON.stringify(previous?.nutritionEntries)!==JSON.stringify(next.nutritionEntries)||
       JSON.stringify(previous?.nutritionDays)!==JSON.stringify(next.nutritionDays)||JSON.stringify(previous?.nutritionGoals)!==JSON.stringify(next.nutritionGoals)))changed=true;
+    if(active==='fitness'&&(previous?.online!==next.online||previous?.fitnessStatus!==next.fitnessStatus||
+      previous?.fitnessError!==next.fitnessError||previous?.fitnessSaving!==next.fitnessSaving||
+      JSON.stringify(previous?.fitnessRange)!==JSON.stringify(next.fitnessRange)||
+      JSON.stringify(previous?.fitnessRows)!==JSON.stringify(next.fitnessRows)||
+      JSON.stringify(previous?.personal)!==JSON.stringify(next.personal)))changed=true;
     if(changed)render();
     statusDraw();
   }catch(e){
@@ -676,6 +887,22 @@ document.addEventListener('click',async(e)=>{
     switch(a){
       case 'nav':switchTo(v);break;
       case 'nut-from-today':{const date=ymd(dateOf(selectedDay));if(date<=ymd(new Date())){active='nutrition';nutritionTab='day';changeNutritionDate(date);window.scrollTo(0,0);}break;}
+      case 'fit-prev':changeFitnessDate(shiftNutritionDate(fitnessDate,-1));break;
+      case 'fit-next':changeFitnessDate(shiftNutritionDate(fitnessDate,1));break;
+      case 'fit-today':changeFitnessDate(ymd(new Date()));break;
+      case 'fit-tab':if(['day','week','month'].includes(v))changeFitnessDate(fitnessDate,v);break;
+      case 'fit-open-day':changeFitnessDate(v,'day');break;
+      case 'fit-retry':watchFitnessDate(true);render();break;
+      case 'fit-add':openFitnessEditor(v);break;
+      case 'fit-edit':{const e=fitnessRecord(v);if(e)openFitnessEditor(e.kind,e);break;}
+      case 'fit-delete':{
+        const e=fitnessRecord(v);
+        if(e&&fitnessCanEdit()&&confirm('Delete this private fitness record?')){
+          const editor=fitnessEditor?.id===e.id?fitnessEditor:null;
+          await fitnessMutation(cloud.mutateFitness(e.id,null,e),editor);
+        }break;
+      }
+      case 'fit-cancel':if(!cloudState?.fitnessSaving){fitnessEditor=fitnessDraft=null;fitnessNotice='';render();}break;
       case 'nut-prev':changeNutritionDate(shiftNutritionDate(nutritionDate,-1));break;
       case 'nut-next':changeNutritionDate(shiftNutritionDate(nutritionDate,1));break;
       case 'nut-today':changeNutritionDate(ymd(new Date()));break;
@@ -746,7 +973,11 @@ document.addEventListener('change',e=>{
   if(e.target.id==='trust-device'){const b=$('google-login');if(b)b.disabled=!e.target.checked;return;}
   if(!sharedReady)return;
   try{
-    if(e.target.id==='nutrition-date'){changeNutritionDate(e.target.value);}
+    if(e.target.id==='fitness-date')changeFitnessDate(e.target.value);
+    else if(e.target.id==='fit-template-session'||e.target.id==='fit-template-exercise'){
+      if(fitnessEditor&&fitnessCanEdit()&&e.target.value){captureFitnessDraft();const key=e.target.id==='fit-template-exercise'?'exercise':fitnessEditor.kind==='strength'?'workout':'planned';fitnessDraft[key]=e.target.value;render();}
+    }
+    else if(e.target.id==='nutrition-date'){changeNutritionDate(e.target.value);}
     else if(e.target.matches('[data-nut-portion]')){nutritionPortions[e.target.dataset.nutPortion]=Number(e.target.value);render();}
     else if(e.target.matches('[data-portion]')){
       queued(cloud.setPortion(e.target.dataset.portion,Number(e.target.value)));
@@ -758,6 +989,7 @@ document.addEventListener('change',e=>{
     }else if(e.target.id==='target-select'){
       queued(cloud.setPreference({dailyTarget:Number(e.target.value)}));
     }else if(e.target.id==='import-input')importFile(e.target.files[0]);
+    else if(e.target.closest?.('#fitness-form'))captureFitnessDraft();
     else if(e.target.closest?.('#nutrition-entry-form'))captureNutritionDraft();
     else if(e.target.closest?.('#nutrition-goals-form'))captureNutritionGoals();
     else if(e.target.closest?.('#personal-profile-form'))captureProfileDraft();
@@ -772,11 +1004,21 @@ function captureProfileDraft(){
 }
 document.addEventListener('input',e=>{
   if(sharedReady&&e.target.id==='recipe-search'){search=e.target.value;$('recipe-results').innerHTML=recipeTiles()}
-  else if(e.target.closest?.('#nutrition-entry-form'))captureNutritionDraft();
+  else if(e.target.closest?.('#fitness-form'))captureFitnessDraft();
+    else if(e.target.closest?.('#nutrition-entry-form'))captureNutritionDraft();
   else if(e.target.closest?.('#nutrition-goals-form'))captureNutritionGoals();
   else if(e.target.closest?.('#personal-profile-form'))captureProfileDraft();
 });
 document.addEventListener('submit',async e=>{
+  if(e.target.id==='fitness-form'){
+    e.preventDefault();
+    if(!sharedReady||active!=='fitness'||!fitnessCanEdit()||!fitnessEditor)return;
+    try{
+      captureFitnessDraft();const editor=fitnessEditor,data=fitnessFormData();
+      await fitnessMutation(cloud.mutateFitness(editor.id,data,editor.base),editor);
+    }catch(error){fitnessNotice=error.message;render();}
+    return;
+  }
   if(e.target.id==='nutrition-entry-form'){
     e.preventDefault();
     if(!sharedReady||active!=='nutrition'||!nutritionCanEdit()||!nutritionEditing)return;
@@ -828,7 +1070,7 @@ async function primeWorker(){
       if(!worker)return Promise.resolve(false);
       return new Promise(resolve=>{
         const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false)},250);
-        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.4.0')};
+        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.5.0')};
         try{worker.postMessage('GET_VERSION',[channel.port2])}catch{clearTimeout(timer);resolve(false)}
       });
     }
@@ -854,7 +1096,7 @@ async function primeWorker(){
     let localPlan=bundled;
     if(oldPlan){try{localPlan=validatePlan(oldPlan)}catch{notify('The previous imported plan was invalid. The original is available.');}}
     if(legacyAvailable)legacy={plan:localPlan,state:cleanState(oldState)};
-    const {makeCloud}=await import('./firebase-sync.js?v=2.4.0');
+    const {makeCloud}=await import('./firebase-sync.js?v=2.5.0');
     cloud=await makeCloud({onChange:receiveCloud,onError:msg=>{uiError=msg;notify(msg);if(!sharedReady)renderGate();}});
   }catch(e){
     cloudState={phase:'error',message:'Could not load Firebase or the app files. Check your connection and reload. '+e.message};renderGate();
