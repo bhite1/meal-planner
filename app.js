@@ -12,6 +12,7 @@ let cloud=null,cloudState=null,sharedReady=false,rotationId='',dataFingerprint='
 let openBatchKey='',portionMemo=null,portionFingerprint='';
 let profileDraft=null,profileBase=null,profileNotice='';
 const icons={
+  nutrition:'<path d="M5 3v7a3 3 0 0 0 6 0V3M8 3v18M18 3c-2 2-4 5-4 8h4v10M18 3v8"/>',
   profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   today:'<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
   plan:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2M8 17h2"/>',
@@ -162,7 +163,7 @@ function portionStatusView(){
 function weekDays(){return plan.days.slice(week*7,week*7+7)}
 function weekRange(){return dateLabel(dateOf(week*7),{month:'short',day:'numeric'})+' – '+dateLabel(dateOf(Math.min(week*7+6,plan.days.length-1)),{month:'short',day:'numeric'})}
 function weekTabs(){return '<div class="week-tabs" style="grid-template-columns:repeat('+Math.ceil(plan.days.length/7)+',minmax(0,1fr))" aria-label="Choose week">'+Array.from({length:Math.ceil(plan.days.length/7)},(_,i)=>'<button data-action="week" data-value="'+i+'" class="'+(week===i?'active':'')+'" aria-pressed="'+(week===i)+'">Week '+(i+1)+'</button>').join('')+'</div>'}
-function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
+function nav(){const tabs=[['today','Today'],['plan','Plan'],['shop','Shop'],['cook','Cook'],['recipes','Recipes'],['nutrition','Nutrition'],['profile','Profile']];$('nav').innerHTML=tabs.map(([id,label])=>'<button class="nav-btn '+(active===id?'active':'')+'" data-action="nav" data-value="'+id+'" '+(active===id?'aria-current="page"':'')+'>'+svg(id)+'<span>'+label+'</span></button>').join('')}
 function heading(title,sub,action=''){return '<div class="page-heading"><div><h1>'+esc(title)+'</h1>'+(sub?'<p class="muted small">'+esc(sub)+'</p>':'')+'</div>'+action+'</div>'}
 function dateNav(){let t=dayIndexToday();return '<div class="day-nav"><button class="icon-button" data-action="prev" aria-label="Previous day" '+(selectedDay===0?'disabled':'')+'>'+svg('previous')+'</button><div class="date">'+esc(dateLabel(dateOf(selectedDay),{weekday:'long',month:'short',day:'numeric'}))+'<br><span class="small muted">Week '+(Math.floor(selectedDay/7)+1)+' · Day '+(selectedDay+1)+(selectedDay===t?' · Today':'')+'</span></div><button class="icon-button" data-action="next" aria-label="Next day" '+(selectedDay===plan.days.length-1?'disabled':'')+'>'+svg('next')+'</button></div>'}
 function portionPicker(m){
@@ -176,6 +177,7 @@ function todayView(){const d=plan.days[selectedDay],v=dayNutrition(selectedDay),
     (t<0?'<p class="notice">Your plan starts '+esc(dateLabel(dateOf(0),{weekday:'long',month:'long',day:'numeric'}))+'. You can browse it now or change the start date in Settings.</p>':t>=plan.days.length?'<p class="notice">This rotation has ended. Change the start date or import a new plan in Settings.</p>':'')+
     '<div class="two-col"><div class="stack"><section class="hero"><div class="hero-top"><div><div class="small">Your planned nutrition</div><div class="stat">'+format(v.calories)+' <span class="small">cal</span></div></div><span class="pill">Estimate</span></div>'+macroPills(v)+'<div class="row between small"><span>Your target '+format(state.dailyTarget)+'</span><span>'+format(v.calories+other.calories)+' cal combined</span></div></section>'+
     (jobs.length?'<div class="callout"><div class="symbol" aria-hidden="true">🍳</div><div class="grow"><h3>'+(d.cook.every((id,i)=>state.cooked[state.startDate+'|'+Math.floor(selectedDay/7)]?.[cookKey(selectedDay,id,i)])?'Cooking complete':'Cooking day')+'</h3><p class="small">'+esc(d.cook.map(id=>recipe(id).name).join(' · '))+' · '+portionText(batchTotal)+' planned portions</p></div><button class="button soft" data-action="batch-recipe" data-value="'+esc(jobs[0].key)+'">Cook ›</button></div>':'<div class="callout"><div class="symbol" aria-hidden="true">🥡</div><div class="grow"><h3>Leftovers day</h3><p class="small">Reheat your prepared meals; no batch cooking.</p></div></div>')+
+    (ymd(dateOf(selectedDay))<=ymd(new Date())?'<button class="button secondary nutrition-link" data-action="nut-from-today">Log actual intake</button>':'')+
     '<p class="notice">Planned portions are shared for grocery and cooking quantities, not actual food intake. Calories retain the existing estimates; macros are generic estimates, not exact product labels.</p></div>'+
     '<section class="card meal-list">'+mealEntries(d,selectedDay).map(m=>mealRow(mealInfo(m.key))).join('')+'</section></div>';
 }
@@ -256,6 +258,204 @@ function cookView(){const jobs=weekDays().flatMap((d,i)=>d.cook.map((id,index)=>
 function recipeTiles(){const filtered=plan.recipes.filter(r=>(recipeFilter==='all'||r.kind===recipeFilter)&&[r.name,r.tag,...r.ingredients.map(i=>plan.items[i.item].name)].join(' ').toLowerCase().includes(search.toLowerCase()));return filtered.length?'<div class="grid-2">'+filtered.map(r=>'<button class="card recipe-tile" data-action="recipe" data-value="'+esc(r.id)+'"><div class="food-icon" aria-hidden="true">'+esc(r.emoji)+'</div><span class="small muted">'+esc(r.tag)+'</span><strong>'+esc(r.name)+'</strong><div class="small muted">'+r.minutes+' min · '+r.calories+' cal</div><div class="small muted">'+(recipeNutrition(r).complete?format(recipeNutrition(r).protein)+' g protein':'Macros unavailable')+'</div></button>').join('')+'</div>':'<div class="card empty">No recipes match your search.</div>'}
 function recipesView(){return heading('Recipes',plan.recipes.filter(r=>r.kind==='main').length+' batch meals, plus breakfast and snacks')+'<input class="search" id="recipe-search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes" value="'+esc(search)+'"><div class="filter-row" aria-label="Recipe categories">'+[['main','Batch meals'],['breakfast','Breakfast'],['snack','Snacks'],['all','All']].map(([v,l])=>'<button data-action="filter" data-value="'+v+'" class="'+(recipeFilter===v?'active':'')+'" aria-pressed="'+(recipeFilter===v)+'">'+l+'</button>').join('')+'</div><div id="recipe-results">'+recipeTiles()+'</div>'}
 function cookKey(day,id,index){return 'd'+day+'-'+index+'-'+id}
+// Private actual-intake logging. The calendar is independent of meal rotations.
+const NUTRIENT_FIELDS=[['calories','Calories','cal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g']];
+const NUT_CATEGORIES=[['breakfast','Breakfast'],['lunch','Lunch'],['dinner','Dinner'],['snack','Snacks'],['other','Other']];
+let nutritionDate='',nutritionTab='day',nutritionDraft=null,nutritionEditing=null,nutritionNotice='',nutritionPortions={},nutritionGoalDraft=null,nutritionGoalBase=null;
+function resetNutritionUI(){
+  nutritionDate='';nutritionTab='day';nutritionDraft=nutritionEditing=null;nutritionNotice='';nutritionPortions={};nutritionGoalDraft=nutritionGoalBase=null;
+}
+function shiftNutritionDate(date,days){const d=parseDate(date);d.setDate(d.getDate()+days);return ymd(d)}
+function nutritionWindow(date){
+  const d=parseDate(date),first=ymd(new Date(d.getFullYear(),d.getMonth(),1)),last=ymd(new Date(d.getFullYear(),d.getMonth()+1,0));
+  const weekStart=shiftNutritionDate(date,-((d.getDay()+6)%7)),weekEnd=shiftNutritionDate(weekStart,6);
+  return {from:first<weekStart?first:weekStart,to:last>weekEnd?last:weekEnd,first,last,weekStart,weekEnd};
+}
+function watchNutritionDate(force=false){
+  if(!nutritionDate)nutritionDate=ymd(new Date());
+  const w=nutritionWindow(nutritionDate);
+  cloud?.watchNutrition(w.from,w.to,force);
+}
+function changeNutritionDate(date){
+  if(!validDate(date)||date<'1900-01-01'||date>ymd(new Date())||cloudState?.nutritionSaving)return;
+  if(date!==nutritionDate&&nutritionEditing&&!confirm('Discard the unfinished food entry?')){render();return;}
+  if(date!==nutritionDate){nutritionDraft=nutritionEditing=null;nutritionPortions={};nutritionNotice='';}
+  nutritionDate=date;watchNutritionDate();render();
+}
+function nutritionCanEdit(){return cloudState?.online!==false&&cloudState?.nutritionStatus==='ready'&&!cloudState?.nutritionSaving}
+function nutritionLoaded(){return ['ready','cached'].includes(cloudState?.nutritionStatus)}
+function nutritionRows(date=nutritionDate){return (cloudState?.nutritionEntries||[]).filter(e=>e.date===date)}
+function nutritionEntry(id){return (cloudState?.nutritionEntries||[]).find(e=>e.id===id)}
+function nutritionDay(date=nutritionDate){return cloudState?.nutritionDays?.[date]||{date,complete:false,revision:0}}
+function nutritionTotals(rows){
+  const override=rows.find(e=>e.source==='total'),effective=override?[override]:rows.filter(e=>e.source!=='total');
+  const result={count:effective.length,override:!!override,values:{}};
+  for(const [key] of NUTRIENT_FIELDS){
+    const known=effective.filter(e=>typeof e[key]==='number'&&Number.isFinite(e[key]));
+    result.values[key]={value:known.length?known.reduce((sum,e)=>sum+e[key],0):null,complete:effective.length>0&&known.length===effective.length,known:known.length};
+  }
+  return result;
+}
+function nutritionNumber(n){return n===null||n===undefined?'—':Number(n.toFixed(1)).toLocaleString('en-US',{maximumFractionDigits:1})}
+function nutritionStat(v,unit){return v?.value===null||v?.value===undefined?'—':nutritionNumber(v.value)+' '+unit+(v.complete?'':'*')}
+function nutrientInput(key,label,unit,value,prefix){
+  return '<label><span class="setting-label">'+esc(label)+' ('+esc(unit)+')</span><input class="field" id="'+prefix+key+'" name="'+key+'" type="number" min="'+(prefix==='nut-goal-'?'0.1':'0')+'" max="'+(key==='calories'?100000:10000)+'" step="0.1" inputmode="decimal" placeholder="Unknown / blank" value="'+esc(value??'')+'"></label>';
+}
+function nutritionValue(id){
+  const raw=$(id).value.trim();
+  if(raw==='')return null;
+  const value=Number(raw);
+  if(!Number.isFinite(value)||value<0||value>(id.endsWith('calories')?100000:10000))throw new Error('Check your nutrition values.');
+  return value;
+}
+function nutritionMetrics(totals,reference=null){
+  return '<div class="nutrition-metrics">'+NUTRIENT_FIELDS.map(([k,label,unit])=>'<div class="nutrition-metric"><span class="small muted">'+label+'</span><strong>'+nutritionStat(totals.values[k],unit)+'</strong>'+(reference&&reference[k]!==null&&reference[k]!==undefined?'<span class="small muted">Reference '+nutritionNumber(reference[k])+' '+unit+'</span>':'')+'</div>').join('')+'</div>'+
+    (Object.values(totals.values).some(v=>v.value!==null&&!v.complete)?'<p class="small muted">* Subtotal of known values. Other entries have missing nutrition data.</p>':'');
+}
+function plannedMealsForDate(date){
+  if(!plan||!validDate(date))return [];
+  const a=parseDate(state.startDate),b=parseDate(date);
+  const day=Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate())-Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000);
+  if(day<0||day>=plan.days.length)return [];
+  return mealEntries(plan.days[day],day).map(m=>mealInfo(m.key));
+}
+function mealSlot(m){return m.key.slice(m.key.indexOf('-')+1)}
+function plannedEntryId(date,m){return date+'_p_'+mealSlot(m)}
+function actualQuarters(m){
+  const saved=nutritionPortions[m.key];
+  return Number.isInteger(saved)&&saved>=1&&saved<=16?saved:(m.yours>0?Math.round(m.yours*4):4);
+}
+function plannedEntry(date,m,q){
+  const r=recipe(m.id),v=recipeNutrition(r,q/4),slot=mealSlot(m),round=n=>Math.round(n*10)/10;
+  return {date,source:'plan',slot,name:r.name,category:slot==='b'?'breakfast':slot==='l'?'lunch':slot==='d'?'dinner':'snack',
+    quantity:String(q/4)+' '+(q===4?'portion':'portions'),calories:round(v.calories),
+    protein:v.complete?round(v.protein):null,carbs:v.complete?round(v.carbs):null,fat:v.complete?round(v.fat):null,notes:''};
+}
+function openNutritionEditor(mode,entry=null){
+  if(!nutritionCanEdit())throw new Error('Reconnect and load your log before editing.');
+  if(entry&&entry.date!==nutritionDate)throw new Error('Open this food’s date first.');
+  if(nutritionEditing&&!confirm('Discard the unfinished food entry?'))return;
+  const id=entry?.id||(mode==='total'?nutritionDate+'_total':nutritionDate+'_m_'+crypto.randomUUID());
+  nutritionEditing={id,base:entry?{...entry}:null,source:entry?.source||(mode==='total'?'total':'manual'),slot:entry?.slot||'',date:nutritionDate};
+  nutritionDraft={name:entry?.name||(mode==='total'?'Daily total':''),category:entry?.category||(mode==='total'?'total':'other'),quantity:entry?.quantity||'',
+    calories:entry?.calories??'',protein:entry?.protein??'',carbs:entry?.carbs??'',fat:entry?.fat??'',notes:entry?.notes||''};
+  nutritionNotice='';nutritionTab='day';render();
+  $('nutrition-editor')?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+}
+function captureNutritionDraft(){
+  if(!nutritionEditing||!$('nutrition-entry-form'))return;
+  const t=nutritionEditing.source==='total';
+  nutritionDraft={name:t?'Daily total':$('nut-name').value,category:t?'total':$('nut-category').value,quantity:t?'':$('nut-quantity').value,
+    ...Object.fromEntries(NUTRIENT_FIELDS.map(([key])=>[key,$('nut-'+key).value])),notes:$('nut-notes').value};
+}
+function captureNutritionGoals(){
+  if(!nutritionGoalDraft||!$('nutrition-goals-form'))return;
+  nutritionGoalDraft=Object.fromEntries(NUTRIENT_FIELDS.map(([key])=>[key,$('nut-goal-'+key).value]));
+}
+function nutritionEditorView(){
+  if(!nutritionEditing||!nutritionDraft)return '';
+  const v=nutritionDraft,t=nutritionEditing.source==='total',disabled=!nutritionCanEdit()?'disabled':'';
+  return '<section class="card nutrition-editor" id="nutrition-editor"><h2>'+esc(nutritionEditing.base?'Edit '+(t?'daily total':'food entry'):t?'Enter daily total':'Add food manually')+'</h2>'+
+    (t?'<p class="small muted">Enter totals for the whole day. While this total exists, itemized foods are not added again. Remove it to use itemized entries instead.</p>':'<p class="small muted">Enter nutrition for the amount actually eaten, using a label or an estimate. Leave unknown values blank, not zero.</p>')+
+    '<form id="nutrition-entry-form"><fieldset '+disabled+'>'+
+    (t?'':'<label><span class="setting-label">Food / meal</span><input class="field" id="nut-name" maxlength="150" required value="'+esc(v.name)+'"></label><label><span class="setting-label">Meal category</span><select class="field" id="nut-category">'+NUT_CATEGORIES.map(([key,label])=>'<option value="'+key+'" '+(key===v.category?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label><span class="setting-label">Amount eaten (optional)</span><input class="field" id="nut-quantity" maxlength="80" placeholder="e.g. 1 bowl" value="'+esc(v.quantity)+'"></label>')+
+    '<div class="nutrition-form-grid">'+NUTRIENT_FIELDS.map(([key,label,unit])=>nutrientInput(key,label,unit,v[key],'nut-')).join('')+'</div>'+
+    '<label><span class="setting-label">Notes (optional)</span><textarea id="nut-notes" class="field" maxlength="500" rows="3">'+esc(v.notes)+'</textarea></label>'+
+    '<div class="row nutrition-actions"><button class="button" type="submit">'+(cloudState?.nutritionSaving?'Saving…':'Save entry')+'</button><button class="button secondary" type="button" data-action="nut-cancel-edit">Cancel</button></div></fieldset></form></section>';
+}
+function nutritionGoalsView(){
+  const status=cloudState?.nutritionGoalsStatus,goals=cloudState?.nutritionGoals;
+  if(status==='error')return '<section class="card nutrition-editor"><h2>Optional nutrition references</h2><p class="small muted">'+esc(cloudState.nutritionGoalsError||'Unavailable')+'</p><button class="button secondary" data-action="nut-retry">Retry</button></section>';
+  if(!goals)return '';
+  const enabled=cloudState?.online!==false&&status==='ready'&&!cloudState?.goalsSaving;
+  if(nutritionGoalDraft)return '<section class="card nutrition-editor"><h2>Optional personal references</h2><p class="small muted">Use your own previously established or professionally recommended values, if useful. These are optional display references, not limits or requirements.</p><form id="nutrition-goals-form"><fieldset '+(enabled?'':'disabled')+'><div class="nutrition-form-grid">'+NUTRIENT_FIELDS.map(([key,label,unit])=>nutrientInput(key,label,unit,nutritionGoalDraft[key],'nut-goal-')).join('')+'</div><div class="row nutrition-actions"><button class="button" type="submit">'+(cloudState?.goalsSaving?'Saving…':'Save references')+'</button><button type="button" class="button secondary" data-action="nut-cancel-goals">Cancel</button></div></fieldset></form></section>';
+  return '<section class="card nutrition-editor"><div class="row between"><h2>Optional references</h2><button class="button secondary" data-action="nut-edit-goals" '+(enabled?'':'disabled')+'>Edit</button></div><p class="small muted">'+(Object.values(goals).some(v=>v!==null)?'Your saved references are shown beneath the daily totals.':'No personal nutrition references set. Tracking works without them.')+'</p></section>';
+}
+function loggedFoodCard(e,excluded=false,locked=false){
+  const v=nutritionTotals([e]);
+  return '<div class="nutrition-food'+(excluded?' nutrition-excluded':'')+'"><div class="row between"><div class="grow"><strong>'+esc(e.name)+'</strong><div class="small muted">'+esc([e.quantity,e.source==='plan'?'Plan snapshot':e.source==='total'?'Daily-total entry':'Manual entry'].filter(Boolean).join(' · '))+'</div></div><span class="pill">'+nutritionStat(v.values.calories,'cal')+'</span></div>'+
+    '<div class="nutrition-mini">'+NUTRIENT_FIELDS.slice(1).map(([key,label,unit])=>'<span>'+label+' '+nutritionStat(v.values[key],unit)+'</span>').join('')+'</div>'+
+    (e.notes?'<p class="small nutrition-notes">'+esc(e.notes)+'</p>':'')+
+    (excluded?'<p class="small muted">Not included while a daily total is in use.</p>':'')+
+    '<div class="row nutrition-entry-actions"><button class="text-button" data-action="nut-edit" data-value="'+esc(e.id)+'" '+(locked||excluded?'disabled':'')+'>Edit</button><button class="text-button" data-action="nut-delete" data-value="'+esc(e.id)+'" '+(locked?'disabled':'')+'>Delete</button></div></div>';
+}
+function nutritionPlannedView(locked,override){
+  const meals=plannedMealsForDate(nutritionDate);
+  if(!meals.length)return '<section class="card nutrition-editor"><h2>From meal plan</h2><p class="small muted">No shared meals are planned for this date. You can log food manually.</p></section>';
+  return '<section class="card nutrition-editor"><h2>From meal plan</h2><p class="small muted">Choose the amount you actually ate. This does not change planned portions or shopping.</p>'+
+    (override?'<p class="small muted">Remove the daily total to add individual planned foods.</p>':'')+
+    meals.map(m=>{
+      const r=recipe(m.id),existing=nutritionEntry(plannedEntryId(nutritionDate,m)),q=actualQuarters(m),v=recipeNutrition(r,q/4);
+      return '<div class="nutrition-planned"><div class="row between"><div class="grow"><span class="small muted">'+esc(m.label)+'</span><strong>'+esc(r.name)+'</strong><span class="small muted">Planned for you: '+portionText(m.yours)+' portions</span></div>'+
+      (existing?'<span class="pill">Logged</span>':'<span class="pill">'+format(v.calories)+' cal est.</span>')+'</div>'+
+      (existing?'<p class="small muted">Saved as '+esc(existing.name)+' · '+esc(existing.quantity||'amount not entered')+'. Edit in your log above.</p>':
+      '<div class="nutrition-log-controls"><label><span class="small muted">Actual portions</span><select class="field" aria-label="'+esc(m.label)+' actual portions" data-nut-portion="'+esc(m.key)+'" '+(locked||override?'disabled':'')+'>'+Array.from({length:16},(_,i)=>i+1).map(n=>'<option value="'+n+'" '+(n===q?'selected':'')+'>'+portionText(n/4)+'</option>').join('')+'</select></label><button class="button" data-action="nut-log-plan" data-value="'+esc(m.key)+'" '+(locked||override?'disabled':'')+'>Log meal</button></div>')+'</div>';
+    }).join('')+'</section>';
+}
+function nutritionDailyView(){
+  const rows=nutritionRows(),total=nutritionTotals(rows),day=nutritionDay(),locked=!nutritionCanEdit(),override=rows.find(e=>e.source==='total');
+  const done=day.complete&&total.count>0,status=done?'Complete':total.count?'Partial log':'No entries';
+  const goalValues=cloudState?.nutritionGoals;
+  return '<div class="stack"><section class="card nutrition-editor"><div class="row between"><h2>Logged nutrition</h2><span class="pill">'+status+'</span></div>'+nutritionMetrics(total,goalValues)+
+    '<p class="small muted">'+(done?'You marked this day complete. Editing or deleting a food reopens the day.':'Mark complete when you have finished logging this day. Incomplete days do not enter the weekly or monthly averages.')+'</p>'+
+    '<div class="nutrition-actions"><button class="button secondary" data-action="nut-complete" data-value="'+(done?'false':'true')+'" '+(locked||!total.count?'disabled':'')+'>'+(done?'Reopen day':'Mark day complete')+'</button></div></section>'+
+    '<section class="card nutrition-editor"><div class="row between"><h2>Food diary</h2><span class="small muted">'+rows.length+' saved</span></div>'+
+    '<div class="row nutrition-actions"><button class="button" data-action="nut-add" '+(locked||override?'disabled':'')+'>Add food</button><button class="button secondary" data-action="nut-total" '+(locked?'disabled':'')+'>'+(override?'Edit daily total':'Enter daily total')+'</button></div>'+
+    (override?'<p class="small muted">Daily-total mode: other entries are retained but excluded from totals. Delete the daily total to return to itemized tracking.</p>'+loggedFoodCard(override,false,locked):'')+
+    (rows.length?NUT_CATEGORIES.map(([key,label])=>{
+      const items=rows.filter(e=>e.source!=='total'&&e.category===key);
+      return items.length?'<div class="row between nutrition-category"><h3>'+label+'</h3><span class="small muted">'+(override?'Excluded':nutritionStat(nutritionTotals(items).values.calories,'cal'))+'</span></div>'+items.map(e=>loggedFoodCard(e,!!override,locked)).join(''):'';
+    }).join(''):'<p class="small muted">Nothing logged yet. Log a planned meal or add food below.</p>')+'</section>'+
+    nutritionEditorView()+nutritionPlannedView(locked,!!override)+nutritionGoalsView()+'</div>';
+}
+function nutritionPeriodStats(start,end){
+  const dates=[];
+  for(let date=start;date<=end&&date<=ymd(new Date());date=shiftNutritionDate(date,1)){
+    const totals=nutritionTotals(nutritionRows(date)),complete=nutritionDay(date).complete&&totals.count>0;
+    dates.push({date,totals,complete});
+  }
+  const complete=dates.filter(x=>x.complete),logged=dates.filter(x=>x.totals.count>0),values={};
+  for(const [key] of NUTRIENT_FIELDS){
+    const usable=complete.filter(x=>x.totals.values[key].complete);
+    values[key]={count:usable.length,value:usable.length?usable.reduce((sum,x)=>sum+x.totals.values[key].value,0)/usable.length:null};
+  }
+  return {dates,complete:complete.length,logged:logged.length,values};
+}
+function nutritionPeriodView(){
+  const w=nutritionWindow(nutritionDate),weekly=nutritionTab==='week',start=weekly?w.weekStart:w.first,end=weekly?w.weekEnd:w.last;
+  const s=nutritionPeriodStats(start,end);
+  return '<div class="stack"><section class="card nutrition-editor"><h2>'+(weekly?'Weekly':'Monthly')+' review</h2><p class="small muted">'+esc(dateLabel(parseDate(start),{month:'short',day:'numeric'}))+' – '+esc(dateLabel(parseDate(end),{month:'short',day:'numeric',year:'numeric'}))+'</p>'+
+    '<div class="row between"><div><strong>'+s.complete+'</strong><p class="small muted">Complete days</p></div><div><strong>'+s.logged+'</strong><p class="small muted">Days with entries</p></div></div>'+
+    '<h3>Daily averages (complete logs)</h3><div class="nutrition-metrics">'+NUTRIENT_FIELDS.map(([key,label,unit])=>'<div class="nutrition-metric"><span class="small muted">'+label+'</span><strong>'+(s.values[key].value===null?'—':nutritionNumber(s.values[key].value)+' '+unit)+'</strong><span class="small muted">'+s.values[key].count+' day(s) with values</span></div>').join('')+'</div><p class="small muted">Partial days and missing nutrients are not treated as zero or included in these averages.</p></section>'+
+    '<section class="card nutrition-editor"><h2>Day-by-day log</h2><div class="nutrition-history">'+s.dates.map(x=>'<button class="nutrition-history-row" data-action="nut-open-day" data-value="'+x.date+'"><span><strong>'+esc(dateLabel(parseDate(x.date),{weekday:'short',month:'short',day:'numeric'}))+'</strong><span class="small muted">'+(x.complete?'Complete':x.totals.count?'Partial':'No log')+'</span></span><span>'+nutritionStat(x.totals.values.calories,'cal')+'<span class="chev" aria-hidden="true">›</span></span></button>').join('')+'</div></section></div>';
+}
+function nutritionView(){
+  if(!nutritionDate)nutritionDate=ymd(new Date());
+  const busy=!!cloudState?.nutritionSaving, isOnline=cloudState?.online!==false,loaded=nutritionLoaded(),status=cloudState?.nutritionStatus;
+  return heading('My nutrition','Private food diary · '+(cloudState?.personal?.displayName||cloudState?.user?.displayName||'Your account'))+
+    '<div class="nutrition-date-nav"><button class="icon-button" data-action="nut-prev" aria-label="Previous nutrition day" '+(nutritionDate<='1900-01-01'||busy?'disabled':'')+'>'+svg('previous')+'</button><label><span class="small muted">Log date</span><input id="nutrition-date" type="date" class="field" min="1900-01-01" max="'+ymd(new Date())+'" value="'+nutritionDate+'" '+(busy?'disabled':'')+'></label><button class="icon-button" data-action="nut-next" aria-label="Next nutrition day" '+(nutritionDate>=ymd(new Date())||busy?'disabled':'')+'>'+svg('next')+'</button><button class="button secondary" data-action="nut-today" '+(busy?'disabled':'')+'>Today</button></div>'+
+    '<div class="week-tabs nutrition-tabs">'+[['day','Day'],['week','Week'],['month','Month']].map(([key,label])=>'<button data-action="nut-tab" data-value="'+key+'" class="'+(nutritionTab===key?'active':'')+'" aria-pressed="'+(nutritionTab===key)+'">'+label+'</button>').join('')+'</div>'+
+    (nutritionNotice?'<p class="notice" role="status">'+esc(nutritionNotice)+'</p>':'')+
+    (status==='error'?'<section class="card nutrition-editor"><h2>Nutrition log unavailable</h2><p>'+esc(cloudState.nutritionError||'Could not load your private log.')+'</p><p class="small muted">Shared meals and profile settings still work.</p><button class="button secondary" data-action="nut-retry" '+(!isOnline?'disabled':'')+'>Retry</button></section>':
+    !loaded?'<section class="card nutrition-editor"><h2>'+(!isOnline?'Connect to load your nutrition log':'Loading private nutrition log…')+'</h2><p class="small muted">Your diary requires server confirmation before showing this date range.</p><button class="button secondary" data-action="nut-retry" '+(!isOnline?'disabled':'')+'>Retry</button></section>':
+    ((!isOnline||status==='cached')?'<p class="notice">Last confirmed nutrition data · reconnect to edit.</p>':'')+(busy?'<p class="notice" role="status">Saving nutrition change…</p>':'')+(nutritionTab==='day'?nutritionDailyView():nutritionPeriodView()));
+}
+async function nutritionMutation(promise,date=nutritionDate,after=null){
+  const uid=cloudState?.user?.uid;
+  try{
+    await promise;
+    if(cloudState?.user?.uid!==uid)return;
+    if(after)after();
+    if(active==='nutrition'&&date===nutritionDate){nutritionNotice='Saved.';render();}
+    notify('Nutrition saved.');
+  }catch(error){
+    if(cloudState?.user?.uid!==uid)return;
+    nutritionNotice=error?.message||'Nutrition change was not saved.';
+    if(active==='nutrition')render();
+    notify('Nutrition change not saved.');
+  }
+}
+
 function readProfileForm(){
   return {displayName:$('profile-name').value,units:$('profile-units').value,
     dietaryPreferences:$('profile-food').value,fitnessGoals:$('profile-goals').value,
@@ -296,12 +496,12 @@ function settingsView(){
     '<div class="stack"><section class="card setting-group"><div class="row between"><div class="grow"><h2>Google account</h2><p class="small muted account-email">'+esc(u?.email||'')+'</p></div><span class="pill" id="settings-sync">'+esc(cloudState?.status||'Connecting')+'</span></div><p class="small muted">Both authorized accounts share shopping, cooking and plan data. Only you can read or change your personal preferences.</p><button class="button secondary" data-action="nav" data-value="profile">My profile</button><button class="button secondary" data-action="sign-out">Sign out</button></section>'+
     '<section class="card setting-group"><h2>Meal rotation</h2><label><span class="setting-label">Shared start date</span><input id="start-date" type="date" class="field" value="'+esc(state.startDate)+'" '+lock+'></label><p class="small muted">Choose a Sunday to align the original cooking days. Changing the date starts a new rotation for both users and clears progress. Plan changes require internet access.</p><button class="button" data-action="save-date" '+lock+'>Save shared start date</button></section>'+
     '<section class="card setting-group"><h2>Your preferences</h2><label><span class="setting-label">Your daily calorie target</span><select class="field" id="target-select">'+[1900,1950,2000,2050,2100].map(n=>'<option value="'+n+'" '+(n===state.dailyTarget?'selected':'')+'>'+format(n)+' calories</option>').join('')+'</select></label><p class="small muted">Your selected target is a display preference. It does not change portion sizes or grocery quantities.</p>'+plan.preferences.map(x=>'<p>✓ '+esc(x)+'</p>').join('')+'<p class="small muted">Check labels on packaged foods.</p></section>'+
-    '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan. Portion selections belong to the current rotation and reset to one each when a plan or backup is imported.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
+    '<section class="card setting-group"><h2>Import and backup</h2><p class="small muted">Importing or restoring a plan replaces it for both users. Export a backup before changing the plan. Portion selections belong to the current rotation and reset to one each when a plan or backup is imported. Private nutrition logs are not part of shared backups and are not changed by a plan import.</p><button class="button secondary" data-action="export-plan">Export meal plan JSON</button><button class="button secondary" data-action="export-backup">Export shared backup</button><button class="button secondary" data-action="import" '+lock+'>Import meal plan or backup</button><input id="import-input" type="file" accept=".json,application/json" hidden><button class="button danger" data-action="restore-default" '+lock+'>Restore original four-week plan</button>'+
     (legacyAvailable?'<div class="legacy-note"><h3>Previous local version</h3><p class="small muted">The old device data has been preserved. Export it any time; it will not overwrite shared data unless you import it deliberately.</p><button class="button secondary" data-action="export-legacy">Export previous device backup</button></div>':'')+'</section>'+
-    '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile documents. Use only a trusted personal device. Profile edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
+    '<section class="card setting-group"><h2>Install & offline</h2><p>Open the published site in Safari, tap Share → Add to Home Screen, then Add. Sign in and let the shared plan load completely while online on each device.</p><p class="small muted">Grocery and cooking checkmarks and your preferences queue while offline. They sync after reconnecting. Plan changes and first-time sign-in need internet. The browser keeps a local cache for offline use, including saved profile and nutrition documents. Use only a trusted personal device. Profile and nutrition edits require internet. Sign out and clear website data for this site when retiring a device.</p><p id="offline-status" class="small muted">'+(online?'Online':'Offline')+' · '+esc(cloudState?.status||'Connecting')+'</p></section></div>';
 }
-function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',profile:'My profile',settings:'Settings'}[active]);}
-function switchTo(tab){active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}render();statusDraw();window.scrollTo(0,0)}
+function render(){if(!sharedReady||!plan){renderGate();return;} $('nav').hidden=false;$('settings-btn').hidden=false;nav();CONTENT.innerHTML=({today:todayView,plan:planView,shop:shopView,cook:cookView,recipes:recipesView,nutrition:nutritionView,profile:profileView,settings:settingsView}[active])();document.title='Meal Planner · '+({today:'Today',plan:'Plan',shop:'Shopping',cook:'Cooking',recipes:'Recipes',nutrition:'My nutrition',profile:'My profile',settings:'Settings'}[active]);}
+function switchTo(tab){active=tab;if(tab==='today'){selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7)}if(tab==='nutrition')watchNutritionDate();render();statusDraw();window.scrollTo(0,0)}
 function showRecipe(id,batchKey=''){
   openRecipe=id;openBatchKey=batchKey;
   scaledServings=batchKey?portionPlan().jobs.get(batchKey).servings:recipe(id).servings;
@@ -391,6 +591,7 @@ function renderGate(){
 function receiveCloud(next){
   const previous=cloudState;cloudState=next;
   if(previous?.user?.uid!==next.user?.uid||next.phase!=='ready')resetProfileForm();
+  if(previous?.user?.uid!==next.user?.uid||['signedOut','denied','error','invalid'].includes(next.phase))resetNutritionUI();
   if(next.phase!=='ready'){
     if(DIALOG.open)DIALOG.close();
     sharedReady=false;plan=null;recipes=new Map();rotationId='';portionMemo=null;portionFingerprint='';dataFingerprint='';prefsFingerprint='';signedInUid='';state={...DEFAULTS,checks:{},cooked:{}};
@@ -407,13 +608,13 @@ function receiveCloud(next){
       setPlan(p);rotationId=next.meta.rotationId;signedInUid=next.user?.uid||'';
       state={...DEFAULTS,startDate:next.meta.startDate,checks:{},cooked:{}};
       selectedDay=clamp(dayIndexToday(),0,plan.days.length-1);week=Math.floor(selectedDay/7);
-      active=active==='profile'&&signedInUid===previous?.user?.uid?'profile':'today';sharedReady=true;uiError='';
+      active=['profile','nutrition'].includes(active)&&signedInUid===previous?.user?.uid?active:'today';sharedReady=true;uiError='';
     }
     const data=JSON.stringify(next.weeks),pref=JSON.stringify(next.prefs),portion=JSON.stringify(next.portions||[]);
     let changed=isNew;
     if(isNew||portion!==portionFingerprint||previous?.portionStatus!==next.portionStatus||previous?.portionError!==next.portionError){
       portionMemo=null;portionFingerprint=portion;
-      if(['today','plan','shop','cook'].includes(active))changed=true;
+      if(['today','plan','shop','cook','nutrition'].includes(active))changed=true;
       if(DIALOG.open&&openBatchKey&&portionPlan().jobs.has(openBatchKey)){
         // Keep the currently displayed batch in sync with planned portions.
         scaledServings=portionPlan().jobs.get(openBatchKey).servings;renderDialog();
@@ -440,6 +641,11 @@ function receiveCloud(next){
       previous?.personalStatus!==next.personalStatus||previous?.personalSaving!==next.personalSaving||
       previous?.personalExists!==next.personalExists||previous?.personalError!==next.personalError||
       JSON.stringify(previous?.personal)!==JSON.stringify(next.personal)))changed=true;
+    if(active==='nutrition'&&(previous?.online!==next.online||previous?.nutritionStatus!==next.nutritionStatus||
+      previous?.nutritionError!==next.nutritionError||previous?.nutritionSaving!==next.nutritionSaving||
+      previous?.nutritionGoalsStatus!==next.nutritionGoalsStatus||previous?.nutritionGoalsError!==next.nutritionGoalsError||
+      previous?.goalsSaving!==next.goalsSaving||JSON.stringify(previous?.nutritionEntries)!==JSON.stringify(next.nutritionEntries)||
+      JSON.stringify(previous?.nutritionDays)!==JSON.stringify(next.nutritionDays)||JSON.stringify(previous?.nutritionGoals)!==JSON.stringify(next.nutritionGoals)))changed=true;
     if(changed)render();
     statusDraw();
   }catch(e){
@@ -469,6 +675,42 @@ document.addEventListener('click',async(e)=>{
     if(!sharedReady)return;
     switch(a){
       case 'nav':switchTo(v);break;
+      case 'nut-from-today':{const date=ymd(dateOf(selectedDay));if(date<=ymd(new Date())){active='nutrition';nutritionTab='day';changeNutritionDate(date);window.scrollTo(0,0);}break;}
+      case 'nut-prev':changeNutritionDate(shiftNutritionDate(nutritionDate,-1));break;
+      case 'nut-next':changeNutritionDate(shiftNutritionDate(nutritionDate,1));break;
+      case 'nut-today':changeNutritionDate(ymd(new Date()));break;
+      case 'nut-tab':if(['day','week','month'].includes(v)){nutritionTab=v;render();}break;
+      case 'nut-open-day':nutritionTab='day';changeNutritionDate(v);break;
+      case 'nut-retry':watchNutritionDate(true);render();break;
+      case 'nut-add':if(!nutritionRows().some(e=>e.source==='total'))openNutritionEditor('manual');break;
+      case 'nut-total':openNutritionEditor('total',nutritionRows().find(e=>e.source==='total')||null);break;
+      case 'nut-edit':{const e=nutritionEntry(v);if(e)openNutritionEditor(e.source,e);break;}
+      case 'nut-delete':{
+        const entry=nutritionEntry(v);
+        if(entry&&entry.date===nutritionDate&&nutritionCanEdit()&&confirm('Delete this private nutrition entry?')){
+          const date=nutritionDate;await nutritionMutation(cloud.mutateNutritionEntry(date,entry.id,null,entry),date,()=>{if(nutritionEditing?.id===entry.id)nutritionEditing=nutritionDraft=null;});
+        }break;
+      }
+      case 'nut-cancel-edit':nutritionEditing=nutritionDraft=null;nutritionNotice='';render();break;
+      case 'nut-log-plan':{
+        const m=plannedMealsForDate(nutritionDate).find(m=>m.key===v);
+        if(!m||!nutritionCanEdit()||nutritionRows().some(e=>e.source==='total'))break;
+        const date=nutritionDate,id=plannedEntryId(date,m);
+        if(nutritionEntry(id)){notify('Already logged. Edit the existing food entry.');break;}
+        await nutritionMutation(cloud.mutateNutritionEntry(date,id,plannedEntry(date,m,actualQuarters(m)),null),date);
+        break;
+      }
+      case 'nut-complete':{
+        if(!nutritionCanEdit())break;
+        const date=nutritionDate;await nutritionMutation(cloud.setNutritionComplete(date,v==='true',nutritionDay(date).revision),date);break;
+      }
+      case 'nut-edit-goals':{
+        if(cloudState?.nutritionGoalsStatus==='ready'&&cloudState.nutritionGoals){
+          nutritionGoalBase={...cloudState.nutritionGoals};nutritionGoalDraft={...nutritionGoalBase};nutritionNotice='';render();
+        }break;
+      }
+      case 'nut-cancel-goals':nutritionGoalDraft=nutritionGoalBase=null;nutritionNotice='';render();break;
+
       case 'retry-profile':resetProfileForm();cloud.retryPersonal();break;
       case 'reset-profile':resetProfileForm();render();break;
       case 'day':selectedDay=Number(v);active='today';render();window.scrollTo(0,0);break;
@@ -504,7 +746,9 @@ document.addEventListener('change',e=>{
   if(e.target.id==='trust-device'){const b=$('google-login');if(b)b.disabled=!e.target.checked;return;}
   if(!sharedReady)return;
   try{
-    if(e.target.matches('[data-portion]')){
+    if(e.target.id==='nutrition-date'){changeNutritionDate(e.target.value);}
+    else if(e.target.matches('[data-nut-portion]')){nutritionPortions[e.target.dataset.nutPortion]=Number(e.target.value);render();}
+    else if(e.target.matches('[data-portion]')){
       queued(cloud.setPortion(e.target.dataset.portion,Number(e.target.value)));
     }else if(e.target.matches('[data-shop]')){
       const id=e.target.dataset.shop,w=week;
@@ -514,6 +758,8 @@ document.addEventListener('change',e=>{
     }else if(e.target.id==='target-select'){
       queued(cloud.setPreference({dailyTarget:Number(e.target.value)}));
     }else if(e.target.id==='import-input')importFile(e.target.files[0]);
+    else if(e.target.closest?.('#nutrition-entry-form'))captureNutritionDraft();
+    else if(e.target.closest?.('#nutrition-goals-form'))captureNutritionGoals();
     else if(e.target.closest?.('#personal-profile-form'))captureProfileDraft();
   }catch(err){actionError(err);render();}
 });
@@ -526,9 +772,33 @@ function captureProfileDraft(){
 }
 document.addEventListener('input',e=>{
   if(sharedReady&&e.target.id==='recipe-search'){search=e.target.value;$('recipe-results').innerHTML=recipeTiles()}
+  else if(e.target.closest?.('#nutrition-entry-form'))captureNutritionDraft();
+  else if(e.target.closest?.('#nutrition-goals-form'))captureNutritionGoals();
   else if(e.target.closest?.('#personal-profile-form'))captureProfileDraft();
 });
 document.addEventListener('submit',async e=>{
+  if(e.target.id==='nutrition-entry-form'){
+    e.preventDefault();
+    if(!sharedReady||active!=='nutrition'||!nutritionCanEdit()||!nutritionEditing)return;
+    try{
+      captureNutritionDraft();
+      const editor=nutritionEditing,draft=nutritionDraft,date=editor.date;
+      const data={date,source:editor.source,slot:editor.slot,name:draft.name,category:draft.category,quantity:draft.quantity,
+        ...Object.fromEntries(NUTRIENT_FIELDS.map(([key])=>[key,nutritionValue('nut-'+key)])),notes:draft.notes};
+      await nutritionMutation(cloud.mutateNutritionEntry(date,editor.id,data,editor.base),date,()=>{if(nutritionEditing===editor)nutritionEditing=nutritionDraft=null;});
+    }catch(error){nutritionNotice=error.message;render();}
+    return;
+  }
+  if(e.target.id==='nutrition-goals-form'){
+    e.preventDefault();
+    if(!sharedReady||active!=='nutrition'||!nutritionGoalDraft||!nutritionGoalBase||cloudState?.goalsSaving)return;
+    try{
+      captureNutritionGoals();
+      const data=Object.fromEntries(NUTRIENT_FIELDS.map(([key])=>[key,nutritionValue('nut-goal-'+key)]));
+      await nutritionMutation(cloud.saveNutritionGoals(data,nutritionGoalBase),nutritionDate,()=>{nutritionGoalDraft=nutritionGoalBase=null;});
+    }catch(error){nutritionNotice=error.message;render();}
+    return;
+  }
   if(e.target.id!=='personal-profile-form')return;
   e.preventDefault();
   if(!sharedReady||active!=='profile'||!cloudState?.personal||cloudState.personalSaving)return;
@@ -558,7 +828,7 @@ async function primeWorker(){
       if(!worker)return Promise.resolve(false);
       return new Promise(resolve=>{
         const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(false)},250);
-        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.3.0')};
+        channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data==='meal-planner-v2.4.0')};
         try{worker.postMessage('GET_VERSION',[channel.port2])}catch{clearTimeout(timer);resolve(false)}
       });
     }
@@ -584,7 +854,7 @@ async function primeWorker(){
     let localPlan=bundled;
     if(oldPlan){try{localPlan=validatePlan(oldPlan)}catch{notify('The previous imported plan was invalid. The original is available.');}}
     if(legacyAvailable)legacy={plan:localPlan,state:cleanState(oldState)};
-    const {makeCloud}=await import('./firebase-sync.js?v=2.3.0');
+    const {makeCloud}=await import('./firebase-sync.js?v=2.4.0');
     cloud=await makeCloud({onChange:receiveCloud,onError:msg=>{uiError=msg;notify(msg);if(!sharedReady)renderGate();}});
   }catch(e){
     cloudState={phase:'error',message:'Could not load Firebase or the app files. Check your connection and reload. '+e.message};renderGate();

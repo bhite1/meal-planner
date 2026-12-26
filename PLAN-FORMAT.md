@@ -17,3 +17,7 @@ For a new rotation use 3–4 cooking sessions per week, keeping food storage tim
 The app applies grocery quantities according to cook dates for batch recipes and actual planned days for breakfast and snack items. Ingredient quantities are shown before rounding to purchasable package sizes.
 
 A version 2 shared backup uses `{"backupVersion":2,"plan":{...},"state":{"startDate":"YYYY-MM-DD","checks":{...},"cooked":{...}}}`. Version 1 backups are also accepted. Export from the app rather than editing state manually. Import replaces the shared plan and progress for both users and requires an online connection; it does not replace either user's private preferences. Phase 2 individual portion overrides are rotation-specific and not restored by shared backup import; all default to one per person in a new rotation. Plan JSON must be at most 700 KB (UTF-8).
+
+## Phase 3: private nutrition data
+
+Actual nutrition logs and optional personal nutrition references are separate UID-owned Firestore documents and not part of the plan JSON or shared backups. Importing or restoring a meal rotation does not modify past food records. Planned entries snapshot the recipe name, actual amount, and estimated nutrition on the logged date; they are not live references to the recipe. New logs default to no entries and no optional nutrition references.

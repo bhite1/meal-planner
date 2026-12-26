@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, collection, onSnapshot, setDoc, runTransaction, serverTimestamp
+  doc, collection, query, where, onSnapshot, setDoc, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -57,6 +57,44 @@ function validatePersonal(input) {
     throw new Error("Check the profile fields and try again.");
   return Object.fromEntries(PERSONAL_FIELDS.map(key=>[key,input[key]]));
 }
+const NUTRIENTS=["calories","protein","carbs","fat"];
+const LOG_FIELDS=["date","source","slot","name","category","quantity",...NUTRIENTS,"notes"];
+const LOG_CATEGORIES=["breakfast","lunch","dinner","snack","other","total"];
+const LOG_SLOT=/^(b|l|d|s([0-9]|1[0-4]))$/;
+function logDate(date){
+  if(typeof date!=="string"||!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/.test(date))return false;
+  const parsed=new Date(date+"T12:00:00Z");
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===date;
+}
+function nutrientOK(k,v){return v===null||(typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=(k==="calories"?100000:10000));}
+function validLogId(id,d){
+  if(typeof id!=="string"||!logDate(d.date))return false;
+  if(d.source==="plan")return typeof d.slot==="string"&&LOG_SLOT.test(d.slot)&&id===d.date+"_p_"+d.slot&&d.category!=="total";
+  if(d.source==="manual")return d.slot===""&&d.category!=="total"&&new RegExp("^"+d.date+"_m_[a-f0-9-]{36}$").test(id);
+  return d.source==="total"&&d.slot===""&&d.category==="total"&&id===d.date+"_total";
+}
+function validateLog(id,d){
+  if(!d||typeof d!=="object"||!LOG_FIELDS.every(k=>Object.hasOwn(d,k))||
+      !validLogId(id,d)||!LOG_CATEGORIES.includes(d.category)||
+      typeof d.name!=="string"||!d.name.trim()||d.name.length>150||
+      typeof d.quantity!=="string"||d.quantity.length>80||
+      typeof d.notes!=="string"||d.notes.length>500||
+      !NUTRIENTS.every(k=>nutrientOK(k,d[k])))
+    throw new Error("Check the nutrition entry fields and try again.");
+  return Object.fromEntries(LOG_FIELDS.map(k=>[k,d[k]]));
+}
+function dayFrom(snap,date){
+  if(!snap.exists())return {date,complete:false,revision:0};
+  const d=snap.data();
+  if(d.date!==date||typeof d.complete!=="boolean"||!Number.isInteger(d.revision)||d.revision<1||d.revision>1000000000)
+    throw new Error("Invalid saved nutrition day.");
+  return {date,complete:d.complete,revision:d.revision};
+}
+function goalsFrom(input){
+  if(!input)return Object.fromEntries(NUTRIENTS.map(k=>[k,null]));
+  if(!NUTRIENTS.every(k=>nutrientOK(k,input[k])&&(input[k]===null||input[k]>0)))throw new Error("Enter positive reference values or leave them blank.");
+  return Object.fromEntries(NUTRIENTS.map(k=>[k,input[k]]));
+}
 function metaFrom(snap) {
   const d = snap.data();
   if (d.schemaVersion !== 2 || !/^[a-f0-9-]{36}$/.test(d.rotationId) ||
@@ -103,12 +141,21 @@ export async function makeCloud({ onChange, onError }) {
   const personalRef = uid => doc(db,"households",HOUSEHOLD,"members",uid,"personal","profile");
   let personalUnsub, personalGeneration=0, personal=null, personalStatus="loading",
     personalError="", personalSaving=false, personalExists=false;
+  const nutritionEntriesRef=uid=>collection(db,"households",HOUSEHOLD,"members",uid,"nutritionEntries");
+  const nutritionDaysRef=uid=>collection(db,"households",HOUSEHOLD,"members",uid,"nutritionDays");
+  const nutritionEntryRef=(uid,id)=>doc(db,"households",HOUSEHOLD,"members",uid,"nutritionEntries",id);
+  const nutritionDayRef=(uid,date)=>doc(db,"households",HOUSEHOLD,"members",uid,"nutritionDays",date);
+  const nutritionGoalsRef=uid=>doc(db,"households",HOUSEHOLD,"members",uid,"personal","nutritionGoals");
+  let nutritionEntryUnsub,nutritionDayUnsub,nutritionGoalsUnsub,nutritionGeneration=0,goalsGeneration=0;
+  let nutritionEntries=[],nutritionDays={},nutritionRange=null,nutritionStatus="idle",nutritionError="",nutritionSaving=false;
+  let entryConfirmed=false,dayConfirmed=false,entryServer=false,dayServer=false;
+  let nutritionGoals=null,nutritionGoalsStatus="idle",nutritionGoalsError="",goalsSaving=false;
   let homeUnsub, weeksUnsub, prefsUnsub, activeRotation = "", phase = "loading", message = "";
   let homeServer = false, weeksServer = false, prefsServer = false, weeksLoaded = false;
   let homePending = false, weeksPending = false, prefsPending = false, inflight = 0;
   let mutationIssue = "", setupBusy = false;
   const still = n => n === epoch;
-  function pending(){return homePending || weeksPending || prefsPending || personalSaving || portionPending || inflight>0;}
+  function pending(){return homePending || weeksPending || prefsPending || personalSaving || portionPending || nutritionSaving || goalsSaving || inflight>0;}
   function emit(){
     let status = "Connecting";
     if (mutationIssue) status = "Sync issue";
@@ -121,7 +168,10 @@ export async function makeCloud({ onChange, onError }) {
       setupBusy,online:navigator.onLine,mutationIssue,prefsLoaded:prefsServer||verified,
       personal:verified&&personalStatus==="ready"?personal:null,
       personalStatus,personalError,personalSaving,personalExists,
-      portions:phase==="ready"?portions:[],portionStatus,portionError});
+      portions:phase==="ready"?portions:[],portionStatus,portionError,
+      nutritionEntries:verified&&phase==="ready"&&entryConfirmed&&dayConfirmed&&nutritionStatus!=="error"?nutritionEntries:[],
+      nutritionDays:verified&&phase==="ready"&&entryConfirmed&&dayConfirmed&&nutritionStatus!=="error"?nutritionDays:{},nutritionRange,nutritionStatus,nutritionError,nutritionSaving,
+      nutritionGoals:verified&&phase==="ready"?nutritionGoals:null,nutritionGoalsStatus,nutritionGoalsError,goalsSaving});
   }
   function stopPersonal(){
     personalUnsub?.(); personalUnsub=undefined; personalGeneration++;
@@ -156,7 +206,17 @@ export async function makeCloud({ onChange, onError }) {
       emit();
     });
   }
+  function stopNutritionWindow(){
+    nutritionEntryUnsub?.();nutritionDayUnsub?.();nutritionEntryUnsub=nutritionDayUnsub=undefined;nutritionGeneration++;
+    nutritionEntries=[];nutritionDays={};nutritionRange=null;nutritionStatus="idle";nutritionError="";
+    entryConfirmed=dayConfirmed=entryServer=dayServer=false;
+  }
+  function stopGoals(){
+    nutritionGoalsUnsub?.();nutritionGoalsUnsub=undefined;goalsGeneration++;
+    nutritionGoals=null;nutritionGoalsStatus="idle";nutritionGoalsError="";
+  }
   function stop(){
+    stopNutritionWindow();stopGoals();nutritionSaving=goalsSaving=false;
     stopPortions();
     stopPersonal();
     homeUnsub?.(); weeksUnsub?.(); prefsUnsub?.();
@@ -257,6 +317,138 @@ export async function makeCloud({ onChange, onError }) {
     }finally{
       if(still(n)){personalSaving=false;emit();}
     }
+  }
+  function listenNutritionGoals(force=false){
+    assertReady();
+    if(!force&&nutritionGoalsStatus!=="idle")return;
+    stopGoals();nutritionGoalsStatus="loading";
+    const n=epoch,uid=user.uid,g=goalsGeneration;
+    const current=()=>still(n)&&g===goalsGeneration&&verified&&user?.uid===uid;
+    nutritionGoalsUnsub=onSnapshot(nutritionGoalsRef(uid),{includeMetadataChanges:true},snap=>{
+      if(!current())return;
+      if(snap.metadata.fromCache||snap.metadata.hasPendingWrites){
+        if(nutritionGoals){nutritionGoalsStatus="cached";emit();}
+        return;
+      }
+      try{nutritionGoals=goalsFrom(snap.exists()?snap.data():null);nutritionGoalsStatus="ready";nutritionGoalsError="";}
+      catch(error){nutritionGoals=null;nutritionGoalsStatus="error";nutritionGoalsError=error.message;}
+      emit();
+    },error=>{
+      if(!current())return;
+      nutritionGoals=null;nutritionGoalsStatus="error";nutritionGoalsError=error?.code==="permission-denied"?"Publish the Phase 3 rules to enable private nutrition references.":"Could not load your nutrition references.";emit();
+    });
+  }
+  function watchNutrition(from,to,force=false){
+    assertReady();
+    if(!logDate(from)||!logDate(to)||from>to||(new Date(to+"T12:00:00Z")-new Date(from+"T12:00:00Z"))>45*86400000)
+      throw new Error("Invalid nutrition date range.");
+    if(!force&&nutritionRange?.from===from&&nutritionRange?.to===to)return;
+    stopNutritionWindow();nutritionRange={from,to};nutritionStatus="loading";
+    const n=epoch,uid=user.uid,g=nutritionGeneration;
+    const current=()=>still(n)&&g===nutritionGeneration&&verified&&user?.uid===uid;
+    const validRange=()=>current()&&nutritionStatus!=="error";
+    function updateNutritionStatus(){
+      nutritionStatus=entryConfirmed&&dayConfirmed?(entryServer&&dayServer?"ready":"cached"):"loading";
+      emit();
+    }
+    function fail(error){
+      if(!validRange())return;
+      nutritionEntries=[];nutritionDays={};nutritionStatus="error";
+      nutritionError=error?.code==="permission-denied"?"Publish the Phase 3 Firestore rules to enable your private nutrition log.":"Could not load your nutrition log. Reconnect and retry.";
+      emit();
+    }
+    // Even for previously trusted accounts, do not release cached nutrition
+    // data for a new window until server confirmation of both private queries.
+    const windowQuery=ref=>query(ref,where("date",">=",from),where("date","<=",to));
+    nutritionEntryUnsub=onSnapshot(windowQuery(nutritionEntriesRef(uid)),{includeMetadataChanges:true},snap=>{
+      if(!validRange())return;
+      if(snap.metadata.hasPendingWrites)return;
+      entryServer=!snap.metadata.fromCache;
+      if(entryServer){
+        const next=[];
+        try{
+          for(const ds of snap.docs){const d=validateLog(ds.id,ds.data());if(d.date>=from&&d.date<=to)next.push({id:ds.id,...d});}
+        }catch(error){fail(error);return;}
+        nutritionEntries=next.sort((a,b)=>a.id.localeCompare(b.id));entryConfirmed=true;
+      }
+      updateNutritionStatus();
+    },fail);
+    nutritionDayUnsub=onSnapshot(windowQuery(nutritionDaysRef(uid)),{includeMetadataChanges:true},snap=>{
+      if(!validRange())return;
+      if(snap.metadata.hasPendingWrites)return;
+      dayServer=!snap.metadata.fromCache;
+      if(dayServer){
+        const next={};
+        try{for(const ds of snap.docs){if(logDate(ds.id)&&ds.id>=from&&ds.id<=to)next[ds.id]=dayFrom(ds,ds.id);}}
+        catch(error){fail(error);return;}
+        nutritionDays=next;dayConfirmed=true;
+      }
+      updateNutritionStatus();
+    },fail);
+    listenNutritionGoals(force);emit();
+  }
+  function assertNutritionDate(date){
+    assertReady();
+    if(!navigator.onLine||nutritionStatus!=="ready"||!nutritionRange)throw new Error("Connect and load your private nutrition log before editing.");
+    if(!logDate(date)||date<nutritionRange.from||date>nutritionRange.to)throw new Error("Open this date in your nutrition log before editing.");
+    if(nutritionSaving)throw new Error("A nutrition change is already saving.");
+  }
+  function nextDay(date,remote,complete){
+    if(remote.revision>=1000000000)throw new Error("Nutrition day revision limit reached.");
+    return {date,complete,revision:remote.revision+1,updatedAt:serverTimestamp()};
+  }
+  async function mutateNutritionEntry(date,id,input,expected){
+    assertNutritionDate(date);
+    const value=input===null?null:validateLog(id,input);
+    const base=expected===null?null:validateLog(id,expected);
+    if((value&&value.date!==date)||(base&&base.date!==date)||(!value&&!base))throw new Error("Invalid nutrition entry date.");
+    if(value&&base&&(value.source!==base.source||value.slot!==base.slot))throw new Error("The original log source cannot be changed.");
+    if(value){value.name=value.name.trim();value.quantity=value.quantity.trim();value.notes=value.notes.trim();}
+    const n=epoch,uid=user.uid,ref=nutritionEntryRef(uid,id),dayRef=nutritionDayRef(uid,date);
+    nutritionSaving=true;emit();
+    try{
+      await runTransaction(db,async tx=>{
+        if(!still(n)||user?.uid!==uid)throw new Error("Your account changed.");
+        const snap=await tx.get(ref),daySnap=await tx.get(dayRef);
+        const remote=snap.exists()?validateLog(id,snap.data()):null;
+        if(JSON.stringify(remote)!==JSON.stringify(base))throw new Error("This entry changed on another device or is already logged. Refresh the log before trying again.");
+        const day=dayFrom(daySnap,date);
+        if(value)tx.set(ref,{...value,updatedAt:serverTimestamp()});else tx.delete(ref);
+        // Every food edit reopens the day for review. Concurrent edits to
+        // different foods merge, rather than replacing a whole day's data.
+        tx.set(dayRef,nextDay(date,day,false));
+      });
+    }finally{if(still(n)){nutritionSaving=false;emit();}}
+  }
+  async function setNutritionComplete(date,complete,revision){
+    assertNutritionDate(date);
+    if(typeof complete!=="boolean"||!Number.isInteger(revision)||revision<0)throw new Error("Invalid completion status.");
+    if(complete&&!nutritionEntries.some(e=>e.date===date))throw new Error("Log a food or daily total before marking the day complete.");
+    const n=epoch,uid=user.uid,ref=nutritionDayRef(uid,date);
+    nutritionSaving=true;emit();
+    try{
+      await runTransaction(db,async tx=>{
+        if(!still(n)||user?.uid!==uid)throw new Error("Your account changed.");
+        const remote=dayFrom(await tx.get(ref),date);
+        if(remote.revision!==revision)throw new Error("This day changed on another device. Review the latest entries before marking it complete.");
+        tx.set(ref,nextDay(date,remote,complete));
+      });
+    }finally{if(still(n)){nutritionSaving=false;emit();}}
+  }
+  async function saveNutritionGoals(input,expected){
+    assertReady();
+    if(!navigator.onLine||nutritionGoalsStatus!=="ready"||!nutritionGoals||goalsSaving)throw new Error("Connect and load your nutrition references before saving.");
+    const clean=goalsFrom(input),base=goalsFrom(expected);
+    const n=epoch,uid=user.uid,ref=nutritionGoalsRef(uid);
+    goalsSaving=true;emit();
+    try{
+      await runTransaction(db,async tx=>{
+        if(!still(n)||user?.uid!==uid)throw new Error("Your account changed.");
+        const snap=await tx.get(ref),remote=goalsFrom(snap.exists()?snap.data():null);
+        if(JSON.stringify(remote)!==JSON.stringify(base))throw new Error("Your references changed on another device. Cancel and reopen the form.");
+        tx.set(ref,{...clean,updatedAt:serverTimestamp()});
+      });
+    }finally{if(still(n)){goalsSaving=false;emit();}}
   }
   function begin(nextUser){
     stop(); epoch++; const n=epoch;
@@ -370,6 +562,10 @@ export async function makeCloud({ onChange, onError }) {
     retry: () => begin(auth.currentUser),
     retryPersonal: () => {assertReady(); if(!personalSaving)listenPersonal(epoch,user.uid);},
     savePersonal,
+    watchNutrition,
+    mutateNutritionEntry,
+    setNutritionComplete,
+    saveNutritionGoals,
     retryPortions: () => {assertReady();listenPortions(epoch,meta.rotationId);},
     setPortion: (mealKey,quarters) => {
       assertReady();

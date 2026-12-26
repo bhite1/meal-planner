@@ -1,8 +1,63 @@
-# Meal Planner · Version 2.3 (Phase 2)
+# Meal Planner · Version 2.4 (Phase 3)
 
 The existing four-week meal planner, upgraded with Firebase Authentication (Google sign-in), Cloud Firestore shared storage, and persistent offline caching.
 
 **Live URL:** https://bhite1.github.io/meal-planner/
+
+## Version 2.4 — Phase 3: private personal nutrition tracking
+
+### Upgrade from a working v2.3 installation
+
+1. In the existing Firebase Console project, keep a private copy of the currently working rules. Open Firestore Database → Rules, replace them with the separately supplied **firestore-phase3.rules.txt**, and publish. It preserves the Phase 1 and Phase 2 permissions and adds three explicitly UID-owned nutrition paths.
+2. Upload **meal-planner-v2.4-phase3.zip** to your existing GitHub Codespace repository root. Do not upload the private rules file or fitness/nutrition source templates to GitHub.
+3. First back up any uncommitted changes, then run:
+
+```bash
+git status
+unzip -o meal-planner-v2.4-phase3.zip
+rm meal-planner-v2.4-phase3.zip
+git add app.js firebase-sync.js index.html styles.css sw.js README.md PLAN-FORMAT.md
+git commit -m "Version 2.4: private nutrition diary"
+git push origin main
+```
+
+4. Wait for GitHub Pages to deploy and reopen the PWA online. Both users should upgrade their devices. Do not reset Firestore or the shared rotation, import a plan, or clear website data.
+5. Tap **Nutrition** in the navigation to open the signed-in person's diary. The existing plan, portions, shopping and cooking checkmarks, profiles, preferences and recipes are unchanged.
+
+### New features
+
+- **Day:** a personal food diary for any past date or today. The date is independent of the shared rotation. The Today meal screen also has a shortcut to the diary for its selected date (when not in the future).
+- **Log meal:** select the amount actually eaten for any planned meal and record the current recipe's estimated nutrition. Default amount is your individual planned portion (one original portion if you were not joining). The saved entry is a snapshot; later recipe or portion updates will not change it. One entry per date and planned meal slot prevents accidental duplicate logging, even if the rotation changes. If you had more of the same food, edit the entry or add an extra manual food entry.
+- **Add food:** log any breakfast, lunch, dinner, snack or other food with amount, calories, protein, carbs, fat and optional notes. Enter values for the amount actually eaten. Blank means unknown; explicitly entered zero is valid. Edit or delete a saved entry in the diary. Recipe estimates are inherited from Phase 2, not label-verified.
+- **Enter daily total:** for users who record whole-day totals elsewhere, enter a single daily calorie/macro total and optional notes. The total overrides itemized entries so they are never double counted. Existing itemized records are retained but excluded until the daily-total entry is deleted.
+- **Mark day complete:** a deliberate check-in when you have finished logging. Adding, editing, or deleting a food reopens the day. No meals are automatically logged when planned or cooked.
+- **Week / Month:** the selected calendar week (Monday–Sunday) and month show days logged, complete days, averages and individual daily history. Only explicitly complete days with full data for that nutrient enter that nutrient's average. Missing data is never silently converted to zero. A subtotal with an asterisk means that at least one food has unknown nutrition.
+- **Optional nutrition references:** choose your own previously established or professionally recommended reference values for calories, protein, carbs and fat, or leave them blank. No values or personal goals from either user's fitness template are automatically assigned. These references are display-only, not dietary prescriptions or limits, and are separate from the existing planned-calorie display preference.
+
+### Storage and privacy
+
+Actual nutrition intake, including notes and references, is private to the authenticated UID. Both verified Google household members can continue to read the shared portions for shopping logistics but cannot read or edit one another's actual intake. Phase 3 adds:
+
+- `households/meal-planner/members/{uid}/nutritionEntries/{entryId}` — food records, each with the date, source, recorded name/amount, snapshot nutrients and notes; planned entry IDs are date + meal slot, manual IDs include a UUID, daily-total ID is date + total. Strict schema, nullable numbers, bounded strings, server timestamp.
+- `households/meal-planner/members/{uid}/nutritionDays/{date}` — explicitly completed status and revision, independent of the plan.
+- `households/meal-planner/members/{uid}/personal/nutritionGoals` — optional private positive reference values or null.
+
+The tracker uses date-bounded queries (selected calendar month plus its selected week) and requires server confirmation of both entry and day-status queries before showing a newly opened date range. Edits use online-only transactions, rejecting stale same-entry edits and conflicting completion status and preventing duplicate planned entries. Different food entries are separate documents; a successful entry edit atomically reopens its day. When connectivity drops, previously server-confirmed data in the current range remains read-only. A new range or account session requires online confirmation. The existing trusted-device Firestore cache can retain private data on disk, so use only personal trusted devices; sign out and clear website data on retirement or shared devices after existing offline checklist changes are synchronized. Sign-out clears the diary from the application UI and memory. Phase 3 permissions are isolated: if the new rules are not yet published, Nutrition displays a retryable error but the existing shared planner remains usable.
+
+Meal plan replacements, new rotations, shared JSON imports/exports and resetting shopping/cooking checkmarks do not modify private nutrition history. Actual nutrition records are not included in the shared backup. No spreadsheets or personal template files are runtime sources. These records are the foundation for future progress views.
+
+### Post-deployment checks
+
+- Open each Google account and confirm its existing profile, plan, portions, shopping list and checkmarks.
+- Log different actual amounts of the same planned meal for both accounts; verify each sees only their own diary and the combined planned grocery quantities do not change.
+- Add a manual food with unknown macros and a real zero; confirm missing values are not interpreted as zero. Log a meal twice and confirm only one plan entry exists. Edit and delete entries; mark a day complete, then verify an edit makes it partial again.
+- Add a daily-total record on a test date with itemized foods, confirm no double counting, and delete the total to reveal the previous itemized values.
+- Verify Day, Week and Month summaries and switch accounts in the same browser. After starting a new meal rotation, the old dates should still show their original private log snapshots. Verify read-only nutrition offline and existing offline grocery sync.
+- In Firestore Rules Playground or Emulator, verify unauthenticated and cross-UID reads, lists, writes and deletes of nutrition data are denied, while the owner can perform valid operations and malformed entries are denied. The existing private profiles/portions rules must still behave as before.
+
+Local regression and simulated Firebase tests pass; browser rendering and production rule execution must be verified after deployment.
+
+## Historical Phase 2 installation notes (already deployed)
 
 ## Version 2.3 — Phase 2: shared recipe nutrition and individual planned portions
 
